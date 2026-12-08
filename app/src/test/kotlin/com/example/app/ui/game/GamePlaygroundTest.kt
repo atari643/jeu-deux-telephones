@@ -1,7 +1,9 @@
 package com.example.app.ui.game
 
+import com.example.app.game.contract.GameStatus
 import com.example.app.game.engine.GameConfig
 import com.example.app.game.engine.GameEngine
+import com.example.app.game.engine.LevelCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -10,13 +12,13 @@ import org.junit.Test
 /**
  * 04-rendu CA6 : la logique du simulateur PC (classe [GamePlayground] pur
  * Kotlin) est testée ici : clics -> Inputs -> etat du VRAI [GameEngine]
- * avance a pas fixe sur le niveau de test [DEFAULT_LEVEL].
+ * avance a pas fixe sur le niveau de depart [LevelCatalog.start].
  */
 class GamePlaygroundTest {
 
     private val stepNanos: Long = (GameConfig.STEP_SECONDS * 1_000_000_000L).toLong()
 
-    private fun newPlayground() = GamePlayground(GameEngine(DEFAULT_LEVEL), DEFAULT_LEVEL)
+    private fun newPlayground() = GamePlayground(GameEngine(LevelCatalog.start), LevelCatalog.start)
 
     /** Premier [GamePlayground.onFrame] a t = 0 (reference), puis un pas par image. */
     private fun runSteps(playground: GamePlayground, steps: Int) {
@@ -45,12 +47,30 @@ class GamePlaygroundTest {
     }
 
     @Test
-    fun `jump click toggles the jump input`() {
+    fun `jump click arms one jump that the next step on ground consumes`() {
         val playground = newPlayground()
         playground.jump()
         assertTrue(playground.inputs().jump)
+        runSteps(playground, 1)
+        assertFalse("un clic = un seul saut", playground.inputs().jump)
+    }
+
+    @Test
+    fun `jump on the start level lands back on the floor without losing`() {
+        val playground = newPlayground()
+        val y0 = playground.state.player.y
         playground.jump()
-        assertFalse(playground.inputs().jump)
+        runSteps(playground, 90)
+        assertEquals(GameStatus.RUNNING, playground.state.status)
+        assertEquals("le joueur retombe sur le sol", y0, playground.state.player.y, 0.01)
+    }
+
+    @Test
+    fun `rotation buttons reach the engine state that the screen draws`() {
+        val playground = newPlayground()
+        playground.rotateRight()
+        runSteps(playground, 1)
+        assertEquals(15.0, playground.state.worldAngleDeg, 0.001)
     }
 
     @Test

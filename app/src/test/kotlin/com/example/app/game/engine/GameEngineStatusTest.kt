@@ -3,6 +3,7 @@ package com.example.app.game.engine
 import com.example.app.game.contract.GameState
 import com.example.app.game.contract.GameStatus
 import com.example.app.game.contract.Inputs
+import com.example.app.game.contract.PlayerState
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,6 +36,34 @@ class GameEngineStatusTest {
         val start = TestLevels.startFor(TestLevels.flat)
         val after = run(engineFlat, start, Inputs(moveX = 1.0), steps = 120)
         assertEquals("toucher la tuile de sortie -> WON", GameStatus.WON, after.status)
+    }
+
+    @Test
+    fun `when crossing the exit in the air then the game is not won (CA5)`() {
+        val level = Level(
+            listOf(
+                "#........#",
+                "#S.....E.#",
+                "#........#",
+                "##########"
+            )
+        )
+        val engine = GameEngine(level)
+        val falling = TestLevels.startFor(level).copy(
+            player = PlayerState(x = 7.5, y = 1.2, vx = 0.0, vy = 0.0, onGround = false)
+        )
+        val after = run(engine, falling, Inputs(), steps = 60)
+        assertEquals("traverser la sortie en tombant ne gagne pas", GameStatus.RUNNING, after.status)
+    }
+
+    @Test
+    fun `when jumping on the start level then the game is not lost (CA3)`() {
+        val engine = GameEngine(LevelCatalog.start)
+        val start = GameEngine.startState(LevelCatalog.start, GameConfig.START_LEVEL_ID)
+        val jumped = engine.step(start, Inputs(jump = true))
+        val after = run(engine, jumped, Inputs(), steps = 90)
+        assertEquals(GameStatus.RUNNING, after.status)
+        assertEquals("le joueur retombe sur le sol", start.player.y, after.player.y, 0.01)
     }
 
     @Test

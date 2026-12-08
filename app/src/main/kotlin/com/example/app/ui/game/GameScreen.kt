@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.app.R
 import com.example.app.game.contract.GameState
@@ -51,6 +53,8 @@ fun GameRoute(
     viewModel: GameViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // En arriere-plan, plus d'images : au retour, on repart de zero sans rattraper le temps perdu.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.onEvent(GameEvent.Pause) }
     LaunchedEffect(Unit) {
         while (isActive) {
             withFrameNanos { timeNanos -> viewModel.onEvent(GameEvent.Frame(timeNanos)) }
@@ -72,7 +76,7 @@ fun GameScreen(
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize().testTag(GameTags.CANVAS)) {
             if (game == null) return@Canvas
-            drawGame(DEFAULT_LEVEL, game.player, angle)
+            drawGame(state.level, game.player, angle)
         }
         when {
             // CA5 : la decollee prime : message + retour au lobby.
@@ -132,7 +136,7 @@ private fun DisconnectedPanel(onExit: () -> Unit) {
 
 /**
  * Etats d'exemple partages par les @Preview et par ScreenCatalog (tests).
- * Le joueur est pose sur le sol de [DEFAULT_LEVEL] (pieds en y = 2.0, CA4).
+ * Le joueur est pose sur le sol du niveau de depart (pieds en y = 5.0, CA4).
  */
 object GamePreviewData {
     val default = GameUiState(
@@ -140,7 +144,7 @@ object GamePreviewData {
         linkState = LinkState.CONNECTED,
         game = GameState(
             tick = 60L,
-            player = PlayerState(x = 4.5, y = 2.0, vx = 0.0, vy = 0.0, onGround = true),
+            player = PlayerState(x = 4.5, y = 5.0, vx = 0.0, vy = 0.0, onGround = true),
             worldAngleDeg = 0.0,
             levelId = GameConfig.START_LEVEL_ID,
             status = GameStatus.RUNNING
@@ -148,13 +152,16 @@ object GamePreviewData {
         error = null
     )
 
-    /** Monde tourne de 90 deg : snapshot Roborazzi GameScreen_rotated (CA4). */
+    /**
+     * Monde tourne de 90 deg : snapshot Roborazzi GameScreen_rotated (CA4). La gravite
+     * pousse vers la droite du niveau : le joueur est pose contre le mur de droite.
+     */
     val rotated = GameUiState(
         role = Role.CHARACTER,
         linkState = LinkState.CONNECTED,
         game = GameState(
             tick = 60L,
-            player = PlayerState(x = 4.5, y = 2.0, vx = 0.0, vy = 0.0, onGround = true),
+            player = PlayerState(x = 9.0, y = 2.5, vx = 0.0, vy = 0.0, onGround = true),
             worldAngleDeg = 90.0,
             levelId = GameConfig.START_LEVEL_ID,
             status = GameStatus.RUNNING
@@ -168,7 +175,7 @@ object GamePreviewData {
         linkState = LinkState.CONNECTED,
         game = GameState(
             tick = 120L,
-            player = PlayerState(x = 9.0, y = 3.0, vx = 0.0, vy = 0.0, onGround = true),
+            player = PlayerState(x = 8.5, y = 5.0, vx = 0.0, vy = 0.0, onGround = true),
             worldAngleDeg = 0.0,
             levelId = GameConfig.START_LEVEL_ID,
             status = GameStatus.WON
@@ -196,7 +203,7 @@ object GamePreviewData {
         linkState = LinkState.DISCONNECTED,
         game = GameState(
             tick = 60L,
-            player = PlayerState(x = 4.5, y = 2.0, vx = 0.0, vy = 0.0, onGround = true),
+            player = PlayerState(x = 4.5, y = 5.0, vx = 0.0, vy = 0.0, onGround = true),
             worldAngleDeg = 0.0,
             levelId = GameConfig.START_LEVEL_ID,
             status = GameStatus.RUNNING

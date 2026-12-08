@@ -3,6 +3,7 @@ package com.example.app.ui.game
 import com.example.app.data.link.InMemoryGameSession
 import com.example.app.data.link.InMemoryLinkPair
 import com.example.app.game.contract.Engine
+import com.example.app.game.contract.GameLink
 import com.example.app.game.contract.GameState
 import com.example.app.game.contract.GameStatus
 import com.example.app.game.contract.Inputs
@@ -11,9 +12,16 @@ import com.example.app.game.contract.NetMessage
 import com.example.app.game.contract.PlayerState
 import com.example.app.game.contract.Role
 import com.example.app.game.engine.GameConfig
+import com.example.app.game.engine.GameEngine
+import com.example.app.game.engine.LevelCatalog
 import com.example.app.testing.FakeInputSource
 import com.example.app.testing.MainDispatcherRule
 import com.example.app.testing.keepCollecting
+import java.io.IOException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -53,7 +61,7 @@ class GameViewModelTest {
         engine = RecordingEngine()
         session = InMemoryGameSession()
         inputSource = FakeInputSource()
-        viewModel = GameViewModel(engine, session, inputSource)
+        viewModel = GameViewModel(engine, session, inputSource, LevelCatalog.start)
     }
 
     @Test
@@ -147,7 +155,7 @@ class GameViewModelTest {
     fun `when game is won then a final snapshot is sent and engine is not stepped anymore`() = runTest {
         val pair = InMemoryLinkPair()
         val terminalEngine = TerminalEngine(GameStatus.WON)
-        viewModel = GameViewModel(terminalEngine, session, inputSource)
+        viewModel = GameViewModel(terminalEngine, session, inputSource, LevelCatalog.start)
         keepCollecting(viewModel.uiState)
         val received = mutableListOf<NetMessage>()
         val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -174,7 +182,7 @@ class GameViewModelTest {
     @Test
     fun `when replay pressed after game over then a new game starts and engine steps again`() = runTest {
         val terminalEngine = TerminalEngine(GameStatus.WON)
-        viewModel = GameViewModel(terminalEngine, session, inputSource)
+        viewModel = GameViewModel(terminalEngine, session, inputSource, LevelCatalog.start)
         keepCollecting(viewModel.uiState)
         session.start(Role.CHARACTER, InMemoryLinkPair().a)
 
@@ -210,25 +218,105 @@ class GameViewModelTest {
     }
 
     @Test
-    fun `when replay pressed as environment then displayed game is cleared`() = runTest {
+    fun `when replay pressed as environment then the host is asked to restart and the game stays displayed`() = runTest {
         val pair = InMemoryLinkPair()
         keepCollecting(viewModel.uiState)
+        val received = mutableListOf<NetMessage>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            pair.a.incoming.collect { received += it }
+        }
         session.start(Role.ENVIRONMENT, pair.b)
-        pair.a.send(
-            NetMessage.Snapshot(
-                GameState(
-                    tick = 5L,
-                    player = PlayerState(x = 1.0, y = 1.0, vx = 0.0, vy = 0.0, onGround = true),
-                    worldAngleDeg = 0.0,
-                    levelId = GameConfig.START_LEVEL_ID,
-                    status = GameStatus.RUNNING
-                )
-            )
-        )
-        assertEquals(5L, viewModel.uiState.value.game?.tick)
 
-        viewModel.onEvent(GameEvent.Replay)
+        try {
+            pair.a.send(NetMessage.Snapshot(finishedGame(tick = 5L)))
+            assertEquals(5L, viewModel.uiState.value.game?.tick)
 
-        assertNull(viewModel.uiState.value.game)
+            viewModel.onEvent(GameEvent.Replay)
+
+            assertEquals(listOf<NetMessage>(NetMessage.Ready), received)
+            assertEquals("l'etat reste affiche jusqu'au prochain Snapshot", 5L, viewModel.uiState.value.game?.tick)
+        } finally {
+            collector.cancel()
+        }
     }
+
+    @Test
+    fun `when the environment sends Ready after game over then the host restarts and sends the new state`() = runTest {
+        val pair = InMemoryLinkPair()
+        viewModel = GameViewModel(TerminalEngine(GameStatus.WON), session, inputSource, LevelCatalog.start)
+        keepCollecting(viewModel.uiState)
+        val received = mutableListOf<NetMessage>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            pair.b.incoming.collect { received += it }
+        }
+        session.start(Role.CHARACTER, pair.a)
+
+        try {
+            viewModel.onEvent(GameEvent.Frame(0L))
+            viewModel.onEvent(GameEvent.Frame(stepNanos))
+            assertEquals(GameStatus.WON, viewModel.uiState.value.game?.status)
+
+            pair.b.send(NetMessage.Ready)
+
+            assertEquals(GameStatus.RUNNING, viewModel.uiState.value.game?.status)
+            assertEquals(0L, viewModel.uiState.value.game?.tick)
+            assertEquals(0L, received.filterIsInstance<NetMessage.Snapshot>().last().state.tick)
+        } finally {
+            collector.cancel()
+        }
+    }
+
+    /** Liaison dont l'etat dit encore CONNECTED mais dont chaque envoi echoue (socket coupe). */
+    private class BrokenLink : GameLink {
+        override val state: StateFlow<LinkState> = MutableStateFlow(LinkState.CONNECTED)
+        override val incoming: Flow<NetMessage> = emptyFlow()
+
+        override suspend fun send(message: NetMessage): Unit = throw IOException("broken pipe")
+
+        override suspend fun close() = Unit
+    }
+
+    @Test
+    fun `when a send fails on a dead link then the screen shows the link as lost instead of crashing`() = runTest {
+        keepCollecting(viewModel.uiState)
+        session.start(Role.CHARACTER, BrokenLink())
+
+        viewModel.onEvent(GameEvent.Frame(0L))
+        // 2 pas : le 2e envoie un Snapshot, l'envoi echoue.
+        viewModel.onEvent(GameEvent.Frame(stepNanos * 2L))
+
+        assertEquals(LinkState.DISCONNECTED, viewModel.uiState.value.linkState)
+        val steps = engine.recordedInputs.size
+        viewModel.onEvent(GameEvent.Frame(stepNanos * 4L))
+        assertEquals("plus aucun pas une fois la liaison cassee", steps, engine.recordedInputs.size)
+    }
+
+    @Test
+    fun `with the real engine the host starts on the S tile and the rotation reaches the drawn state`() = runTest {
+        val pair = InMemoryLinkPair()
+        val level = LevelCatalog.start
+        viewModel = GameViewModel(GameEngine(level), session, inputSource, level)
+        keepCollecting(viewModel.uiState)
+        session.start(Role.CHARACTER, pair.a)
+
+        val start = viewModel.uiState.value.game?.player
+        assertEquals(level.start.x + GameConfig.START_X_OFFSET_TILES, start?.x ?: -1.0, 0.001)
+        assertEquals(level.start.y + GameConfig.START_FOOT_OFFSET_TILES, start?.y ?: -1.0, 0.001)
+
+        pair.b.send(NetMessage.EnvInput(seq = 1L, angleDeg = 90.0, special = false))
+        viewModel.onEvent(GameEvent.Frame(0L))
+        viewModel.onEvent(GameEvent.Frame(stepNanos))
+
+        assertEquals("le niveau tourne aussi sur le telephone A", 90.0, viewModel.uiState.value.game?.worldAngleDeg ?: -1.0, 0.001)
+        assertEquals(GameStatus.RUNNING, viewModel.uiState.value.game?.status)
+    }
+
+    private fun finishedGame(tick: Long) =
+        GameState(
+            tick = tick,
+            player = PlayerState(x = 1.0, y = 1.0, vx = 0.0, vy = 0.0, onGround = true),
+            worldAngleDeg = 0.0,
+            levelId = GameConfig.START_LEVEL_ID,
+            status = GameStatus.WON
+        )
 }

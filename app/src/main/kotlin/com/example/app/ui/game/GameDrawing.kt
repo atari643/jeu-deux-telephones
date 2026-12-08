@@ -6,34 +6,31 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.example.app.game.contract.PlayerState
+import com.example.app.game.engine.Gravity
 import com.example.app.game.engine.Level
 
 /**
  * Dessin 2D du niveau (feature 04-rendu).
  *
  * Sémantique du moteur : le joueur est un point situé à ses pieds
- * (voir [com.example.app.game.engine.GameEngine]) ; le carré dessiné a
- * donc ses pieds en bas et son centre horizontal sur `player.x`.
+ * (voir [com.example.app.game.engine.GameEngine]) ; le carré dessiné est
+ * posé sur ce point, du côté opposé à la gravité.
  */
 
 object GameColors {
     val Solid: Color = Color(0xFF555555)
+    val Exit: Color = Color(0xFF2E9E4F)
     val Player: Color = Color(0xFF0066CC)
 }
 
-/** Niveau par défaut dessiné en 04-rendu (la géométrie réelle arrive avec la feature 05). */
-val DEFAULT_LEVEL: Level = Level(listOf("..........", "#S......E#", "##########"))
-
-/** Le point du joueur est à ses pieds : décalage horizontal du centre du carré, en tuiles. */
-private const val PLAYER_HALF_WIDTH_TILES = 0.5
-
-/** Le point du joueur est à ses pieds : hauteur du carré, en tuiles. */
-private const val PLAYER_HEIGHT_TILES = 1.0
+/** Demi-côté du carré du joueur, en tuiles (le carré fait une tuile de côté). */
+private const val PLAYER_HALF_TILES = 0.5
 
 /**
- * Dessine [level] + [player] dans le viewport, en appliquant la rotation du monde
- * `worldAngleDeg` autour du centre de l'écran (rotation du téléphone B, CA4).
- * Le niveau est centré et dimensionné pour tenir dans le plus petit côté.
+ * Dessine [level] (murs + sortie) + [player] dans le viewport, en appliquant la
+ * rotation du monde `worldAngleDeg` autour du centre de l'écran (rotation du
+ * téléphone B, CA4). Le niveau est centré et dimensionné pour tenir dans le plus
+ * petit côté.
  */
 fun DrawScope.drawGame(
     level: Level,
@@ -58,12 +55,21 @@ fun DrawScope.drawGame(
             }
         }
         drawRect(
+            color = GameColors.Exit,
+            topLeft = origin + Offset(level.exit.x * tileSize, level.exit.y * tileSize),
+            size = Size(tileSize, tileSize)
+        )
+        // Le centre du carré est à une demi-tuile des pieds, à l'opposé de la gravité.
+        val frame = Gravity.frame(worldAngleDeg)
+        val centerX = player.x - frame.downX * PLAYER_HALF_TILES
+        val centerY = player.y - frame.downY * PLAYER_HALF_TILES
+        drawRect(
             color = GameColors.Player,
             topLeft =
                 origin +
                     Offset(
-                        ((player.x - PLAYER_HALF_WIDTH_TILES) * tileSize).toFloat(),
-                        ((player.y - PLAYER_HEIGHT_TILES) * tileSize).toFloat()
+                        ((centerX - PLAYER_HALF_TILES) * tileSize).toFloat(),
+                        ((centerY - PLAYER_HALF_TILES) * tileSize).toFloat()
                     ),
             size = Size(tileSize, tileSize)
         )

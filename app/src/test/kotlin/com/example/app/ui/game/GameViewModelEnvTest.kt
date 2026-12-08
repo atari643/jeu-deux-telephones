@@ -10,6 +10,7 @@ import com.example.app.game.contract.NetMessage
 import com.example.app.game.contract.PlayerState
 import com.example.app.game.contract.Role
 import com.example.app.game.engine.GameConfig
+import com.example.app.game.engine.LevelCatalog
 import com.example.app.testing.FakeInputSource
 import com.example.app.testing.MainDispatcherRule
 import com.example.app.testing.keepCollecting
@@ -61,7 +62,7 @@ class GameViewModelEnvTest {
         engine = CountingEngine()
         session = InMemoryGameSession()
         inputSource = FakeInputSource()
-        viewModel = GameViewModel(engine, session, inputSource)
+        viewModel = GameViewModel(engine, session, inputSource, LevelCatalog.start)
     }
 
     /**

@@ -7,6 +7,7 @@ import com.example.app.game.contract.GameState
 import com.example.app.game.contract.Inputs
 import com.example.app.game.contract.Role
 import com.example.app.game.engine.GameConfig
+import com.example.app.game.engine.LevelCatalog
 import com.example.app.testing.FakeInputSource
 import com.example.app.testing.MainDispatcherRule
 import com.example.app.testing.keepCollecting
@@ -47,7 +48,7 @@ class GameViewModelLoopTest {
     fun setUp() {
         engine = CountingEngine()
         session = InMemoryGameSession()
-        viewModel = GameViewModel(engine, session, FakeInputSource())
+        viewModel = GameViewModel(engine, session, FakeInputSource(), LevelCatalog.start)
     }
 
     private fun startGame() {
@@ -117,6 +118,21 @@ class GameViewModelLoopTest {
         // temps ecoule total = 3,5 pas -> floor = 3
         assertEquals(3, engine.steps)
         assertEquals(3L, viewModel.uiState.value.game?.tick)
+    }
+
+    @Test
+    fun `when the screen was paused then the time spent in background is not caught up`() = runTest {
+        keepCollecting(viewModel.uiState)
+        startGame()
+
+        viewModel.onEvent(GameEvent.Frame(0L))
+        viewModel.onEvent(GameEvent.Pause)
+        // 10 s en arriere-plan : la premiere image au retour sert de nouvelle reference.
+        viewModel.onEvent(GameEvent.Frame(stepNanos * 600L))
+        assertEquals(0, engine.steps)
+
+        viewModel.onEvent(GameEvent.Frame(stepNanos * 601L))
+        assertEquals(1, engine.steps)
     }
 
     @Test

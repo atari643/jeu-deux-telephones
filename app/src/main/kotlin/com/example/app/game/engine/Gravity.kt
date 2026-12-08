@@ -15,13 +15,26 @@ object Gravity {
      * Les angles positifs tournent dans le sens horaire (l'axe y pointe vers le bas).
      */
     fun vector(angleDeg: Double): GravityVector {
+        val frame = frame(angleDeg)
+        return GravityVector(x = GameConfig.GRAVITY * frame.downX, y = GameConfig.GRAVITY * frame.downY)
+    }
+
+    /**
+     * Repère du joueur pour un angle [angleDeg], en coordonnées du niveau : `down` = sens
+     * de la gravité (le bas de l'écran), `right` = la droite de l'écran. À 0° : down = (0, 1),
+     * right = (1, 0). L'écran dessine le niveau tourné de l'angle : la gravité y tire
+     * toujours vers le bas.
+     */
+    fun frame(angleDeg: Double): GravityFrame {
         val rad = angleDeg * GameConfig.DEG_TO_RAD
-        return GravityVector(
-            x = GameConfig.GRAVITY * sin(rad),
-            y = GameConfig.GRAVITY * cos(rad)
-        )
+        val s = sin(rad)
+        val c = cos(rad)
+        return GravityFrame(downX = s, downY = c, rightX = c, rightY = -s)
     }
 }
 
 /** Vecteur gravité en tuiles/s² (x vers la droite, y vers le bas). */
 data class GravityVector(val x: Double, val y: Double)
+
+/** Vecteurs unitaires « bas » et « droite » de l'écran, exprimés dans le repère du niveau. */
+data class GravityFrame(val downX: Double, val downY: Double, val rightX: Double, val rightY: Double)
