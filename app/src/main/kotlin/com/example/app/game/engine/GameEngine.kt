@@ -5,6 +5,7 @@ import com.example.app.game.contract.GameState
 import com.example.app.game.contract.GameStatus
 import com.example.app.game.contract.Inputs
 import com.example.app.game.contract.PlayerState
+import kotlin.math.abs
 import kotlin.math.floor
 
 /**
@@ -31,19 +32,15 @@ class GameEngine(private val levelFor: (String) -> Level) : Engine {
             return state.copy(tick = state.tick + 1)
         }
 
-        val level = levelFor(state.levelId)
+        // Monde sombre : les blocs d'ombre deviennent solides.
+        val level = levelFor(state.levelId).let { if (inputs.darkWorld) it.dark else it }
         val dt = GameConfig.STEP_SECONDS
         val p = state.player
-        val frame = Gravity.frame(inputs.worldAngleDeg)
+        val physicsAngle = Gravity.physicsAngle(inputs.worldAngleDeg)
+        val frame = Gravity.frame(physicsAngle)
 
         // --- Chute le long de la gravité (CA3, CA4), bornée ; saut = impulsion opposée (CA2) ---
-        val fall =
-            if (inputs.jump && p.onGround) {
-                -GameConfig.JUMP_SPEED
-            } else {
-                (p.vx * frame.downX + p.vy * frame.downY + GameConfig.GRAVITY * dt)
-                    .coerceIn(-GameConfig.MAX_FALL_SPEED, GameConfig.MAX_FALL_SPEED)
-            }
+        val fall = fallSpeed(p, inputs.jump, frame)
 
         // --- Course (CA1) : vers la droite de l'écran, la gravité s'y ajoute ---
         val run = inputs.moveX * GameConfig.RUN_SPEED
@@ -52,10 +49,15 @@ class GameEngine(private val levelFor: (String) -> Level) : Engine {
 
         // --- Collisions : d'abord l'horizontale, puis la verticale dans la colonne atteinte ---
         val (x, hitWall) = Collisions.resolveHorizontal(level, p.x, p.x + vx * dt, p.y, bodyAboveFeet = frame.downY >= 0.0)
-        val vertical = Collisions.resolveVertical(level, x, p.y + vy * dt, vy)
-        val onGround = isPushedAgainstTile(Gravity.vector(inputs.worldAngleDeg), vertical, hitWall, vx)
+        // Une course qui pousse dans un mur s'arrête : sa part verticale (monde penché) ne fait pas
+        // grimper le joueur. Marcher LE LONG d'un mur (monde à 90°) reste possible.
+        val runAcross = run * frame.rightX
+        val runIntoWall = hitWall && abs(runAcross) > GameConfig.MIN_GRAVITY_PUSH && runAcross * vx > 0.0
+        val vyMoved = if (runIntoWall) fall * frame.downY else vy
+        val vertical = Collisions.resolveVertical(level, x, p.y + vyMoved * dt, vyMoved)
+        val onGround = isPushedAgainstTile(Gravity.vector(physicsAngle), vertical, hitWall, vx)
 
-        val lost = Collisions.isOutOfBounds(level, x, vertical.y)
+        val lost = Collisions.isOutOfBounds(level, x, vertical.y) || touchesSpikes(level, x, vertical.y, frame)
         val reachedExit = onGround && isOnExit(level, x, vertical.y, frame)
 
         return state.copy(
@@ -64,18 +66,37 @@ class GameEngine(private val levelFor: (String) -> Level) : Engine {
                 x = x,
                 y = vertical.y,
                 vx = if (hitWall) 0.0 else vx,
-                vy = if (vertical.hitFloor || vertical.hitCeiling) 0.0 else vy,
+                vy = when {
+                    vertical.hitFloor || vertical.hitCeiling -> 0.0
+
+                    // Contre un mur, on ne garde que la chute : la course ne s'accumule pas d'un pas à l'autre.
+                    hitWall -> fall * frame.downY
+
+                    else -> vyMoved
+                },
                 onGround = onGround
             ),
             // L'état recopie l'angle reçu : c'est lui que l'écran dessine (CA4).
             worldAngleDeg = inputs.worldAngleDeg,
-            status = when {
-                reachedExit -> GameStatus.WON
-                lost -> GameStatus.LOST
-                else -> state.status
-            }
+            status = statusAfter(reachedExit, lost)
         )
     }
+
+    /** Vitesse le long de la gravité : impulsion de saut depuis le sol, sinon chute accélérée et bornée. */
+    private fun fallSpeed(p: PlayerState, jump: Boolean, frame: GravityFrame): Double =
+        if (jump && p.onGround) {
+            -GameConfig.JUMP_SPEED
+        } else {
+            (p.vx * frame.downX + p.vy * frame.downY + GameConfig.GRAVITY * GameConfig.STEP_SECONDS)
+                .coerceIn(-GameConfig.MAX_FALL_SPEED, GameConfig.MAX_FALL_SPEED)
+        }
+
+    private fun statusAfter(reachedExit: Boolean, lost: Boolean): GameStatus =
+        when {
+            reachedExit -> GameStatus.WON
+            lost -> GameStatus.LOST
+            else -> GameStatus.RUNNING
+        }
 
     /**
      * Au sol = arrêté par une tuile dans le sens où la gravité [g] pousse :
@@ -87,6 +108,13 @@ class GameEngine(private val levelFor: (String) -> Level) : Engine {
         val onCeiling = vertical.hitCeiling && g.y < -min
         val onWall = hitWall && ((vx > 0.0 && g.x > min) || (vx < 0.0 && g.x < -min))
         return onFloor || onCeiling || onWall
+    }
+
+    /** Pics : les pieds ou le corps (une demi-tuile au-dessus, à l'opposé de la gravité) sur des pics. */
+    private fun touchesSpikes(level: Level, x: Double, y: Double, frame: GravityFrame): Boolean {
+        val bodyX = floor(x - frame.downX * GameConfig.BODY_PROBE_TILES).toInt()
+        val bodyY = floor(y - frame.downY * GameConfig.BODY_PROBE_TILES).toInt()
+        return level.isSpike(floor(x).toInt(), floor(y).toInt()) || level.isSpike(bodyX, bodyY)
     }
 
     /**

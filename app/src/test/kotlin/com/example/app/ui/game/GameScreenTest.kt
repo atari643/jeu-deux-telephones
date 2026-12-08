@@ -8,8 +8,10 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.example.app.R
 import com.example.app.game.contract.GameStatus
+import com.example.app.game.contract.Role
 import com.example.app.game.engine.GameConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -155,5 +157,45 @@ class GameScreenTest {
                 text.contains(GameConfig.START_LEVEL_ID) && text.contains("90") && text.contains(GameStatus.RUNNING.name)
             }
         )
+    }
+
+    @Test
+    fun `the character phone shows held touch controls that send press and release`() {
+        val events = mutableListOf<GameEvent>()
+        rule.setContent {
+            GameScreen(GamePreviewData.default, onEvent = { events += it })
+        }
+
+        rule.onNodeWithTag(GameTags.LEFT).performTouchInput { down(center) }
+        rule.onNodeWithTag(GameTags.LEFT).performTouchInput { up() }
+        rule.onNodeWithTag(GameTags.JUMP).assertIsDisplayed()
+        rule.onNodeWithTag(GameTags.DARK).assertIsDisplayed()
+        rule.onNodeWithTag(GameTags.ROTATE_LEFT).assertDoesNotExist()
+
+        assertEquals(listOf<GameEvent>(GameEvent.TouchMove(-1), GameEvent.TouchMove(0)), events.filterIsInstance<GameEvent.TouchMove>())
+    }
+
+    @Test
+    fun `the environment phone shows rotate buttons, the hud names the level`() {
+        val events = mutableListOf<GameEvent>()
+        rule.setContent {
+            GameScreen(GamePreviewData.default.copy(role = Role.ENVIRONMENT), onEvent = { events += it })
+        }
+
+        rule.onNodeWithTag(GameTags.ROTATE_RIGHT).performTouchInput { down(center) }
+        rule.onNodeWithTag(GameTags.ROTATE_RIGHT).performTouchInput { up() }
+        rule.onNodeWithTag(GameTags.LEFT).assertDoesNotExist()
+        rule.onNodeWithTag(GameTags.HUD).assertIsDisplayed()
+
+        assertEquals(listOf<GameEvent>(GameEvent.TouchRotate(1)), events)
+    }
+
+    @Test
+    fun `no controls once the game is over`() {
+        rule.setContent {
+            GameScreen(GamePreviewData.lost, onEvent = {})
+        }
+        rule.onNodeWithTag(GameTags.LEFT).assertDoesNotExist()
+        rule.onNodeWithTag(GameTags.JUMP).assertDoesNotExist()
     }
 }

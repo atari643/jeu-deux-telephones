@@ -27,6 +27,11 @@ data class GameUiState(
      * [GameState.worldAngleDeg] de [game]).
      */
     val liveWorldAngleDeg: Double? = null,
+    /** Numero du niveau en cours (1 = premier), 0 si inconnu ; [levelCount] = nombre de niveaux. */
+    val levelNumber: Int = 0,
+    val levelCount: Int = 0,
+    /** Monde sombre a dessiner (les blocs d'ombre sont solides, la nuit entoure le joueur). */
+    val darkWorld: Boolean = false,
     val error: GameError? = null
 )
 
@@ -56,4 +61,16 @@ sealed interface GameEvent {
      * niveau, « Recommencer » repart du premier.
      */
     data object Next : GameEvent
+
+    /** Boutons tactiles de secours du personnage : course tenue (-1 gauche, 0 rien, 1 droite). */
+    data class TouchMove(val direction: Int) : GameEvent
+
+    /** Bouton Saut tenu ([pressed]) ou relache. */
+    data class TouchJump(val pressed: Boolean) : GameEvent
+
+    /** Bouton Ombre tenu ([pressed]) ou relache : monde sombre tant qu'il est tenu. */
+    data class TouchDark(val pressed: Boolean) : GameEvent
+
+    /** Boutons ⟲ ⟳ de l'environnement : le monde tourne d'un cran (-1 gauche, 1 droite). */
+    data class TouchRotate(val direction: Int) : GameEvent
 }

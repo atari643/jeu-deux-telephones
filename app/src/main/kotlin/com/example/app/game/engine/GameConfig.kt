@@ -20,6 +20,12 @@ object GameConfig {
     /** Conversion de degrés en radians (rotation du monde, CA4). */
     const val DEG_TO_RAD: Double = PI / 180.0
 
+    /**
+     * Zone morte de la rotation (degrés) : à moins de cet écart d'un multiple de 90°, la physique
+     * prend le multiple ([Gravity.physicsAngle]) : le joueur ne glisse pas sous le bruit des capteurs.
+     */
+    const val AXIS_SNAP_DEGREES: Double = 8.0
+
     /** Accélération gravitaire vers le bas (tuiles/s²) quand le monde n'est pas tourné. */
     const val GRAVITY: Double = 24.0
 
@@ -59,11 +65,14 @@ object GameConfig {
     /** Identifiant du niveau de démonstration (aperçus, simulateur PC, tests). */
     const val START_LEVEL_ID: String = "01-flat"
 
+    /** Rotation du monde (degres) par appui sur ⟲ ⟳, boutons de secours du telephone environnement. */
+    const val TOUCH_ROTATION_STEP_DEG: Double = 15.0
+
     /** Dossier des niveaux texte dans `assets/` (05-niveaux). */
     const val LEVELS_ASSET_DIR: String = "levels"
 
     /** Niveaux du jeu, dans l'ordre : fichiers `assets/levels/<id>.txt` (05-niveaux CA2, CA4). */
-    val LEVEL_IDS: List<String> = listOf("level1", "level2", "level3")
+    val LEVEL_IDS: List<String> = listOf("level1", "level2", "level3", "level4", "level5")
 
     /**
      * Frequence a laquelle l'hote (role CHARACTER) envoie un [NetMessage.Snapshot]

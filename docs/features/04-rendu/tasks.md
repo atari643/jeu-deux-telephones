@@ -18,3 +18,9 @@ Cocher `[x]` seulement quand `pwsh tools/check.ps1` est vert. Chemins relatifs �
 - [x] 12. [A] Sortie dessinée, joueur posé du côté opposé à la gravité, niveau lu depuis `levelId` — `GameDrawing.kt`, `GameScreen.kt`, `GameUiState.kt` — test : snapshots
 - [x] 13. [A] Envois réseau dans l'ordre et sans plantage si la liaison meurt ; « Rejouer » synchronisé via `Ready` ; pas de rattrapage après une pause — `GameViewModel.kt`, `GameScreen.kt` — test : `GameViewModelTest`, `GameViewModelLoopTest`
 - [x] 14. [A] Simulateur : un clic sur Saut = un saut — `GamePlayground.kt` — test : `GamePlaygroundTest`
+
+## Finitions (playtest du 2026-12-08)
+- [x] 15. [A] Test de jeu dessiné (planches PNG dans `app/build/playtest/`), fuzz du moteur et 4 bugs de physique corrigés (sol pris pour un mur, escalade, glissade au bruit capteur, téléportation sous une tuile) — `Collisions.kt`, `GameEngine.kt`, `Gravity.kt` — test : `GamePlaytestTest`, `GameEngineFuzzTest`, `GameEngineRegressionTest`
+- [x] 16. [A] Nouveau rendu : ciel, pierres en relief, pics, blocs d'ombre, porte lumineuse, personnage avec yeux, nuit autour du joueur, niveau toujours entier à l'écran quel que soit l'angle — `GameDrawing.kt` — test : snapshots
+- [x] 17. [A] HUD (niveau n / total, nom, rôle) et boutons tactiles de secours (décision 0003) : ◀ ▶ Saut Ombre pour A, ⟲ ⟳ pour B — `GameScreen.kt`, `GameViewModel.kt`, `GameUiState.kt`, `LevelNames.kt`, `strings.xml` — test : `GameScreenTest`, `GameViewModelTouchTest`
+- [x] 18. [A] Monde sombre venant de A (lumière / bouton Ombre) en plus du `special` de B ; pics `^` et blocs d'ombre `o` ; niveaux 4 et 5 — `Level.kt`, `LevelParser.kt`, `GameEngine.kt`, `assets/levels/` — test : `LevelParserTest`, `LevelSolvableTest`

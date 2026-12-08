@@ -13,6 +13,8 @@ data class Tile(val x: Int, val y: Int)
  * - `#` : mur / sol solide
  * - `S` : départ du joueur (exactly one)
  * - `E` : sortie (exactly one)
+ * - `^` : pics (non solides ; les toucher = `LOST`)
+ * - `o` : bloc d'ombre, solide seulement quand le monde est sombre ([dark])
  * - tout autre caractère (notamment `.` et l'espace) : vide
  *
  * Les coordonnées sont en tuiles. Une position hors des bornes n'est PAS
@@ -27,6 +29,11 @@ class Level(private val rows: List<String>) {
     val start: Tile
     val exit: Tile
     private val solid: Array<BooleanArray>
+    private val spikes: Array<BooleanArray>
+    private val shadows: Array<BooleanArray>
+
+    /** Le même niveau quand le monde est sombre : les blocs d'ombre `o` y sont solides. */
+    val dark: Level by lazy { Level(rows.map { it.replace('o', '#') }) }
 
     init {
         require(rows.isNotEmpty()) { "un niveau doit contenir au moins une rangée" }
@@ -36,6 +43,8 @@ class Level(private val rows: List<String>) {
         width = w
         height = h
         solid = Array(h) { BooleanArray(w) }
+        spikes = Array(h) { BooleanArray(w) }
+        shadows = Array(h) { BooleanArray(w) }
         var s: Tile? = null
         var e: Tile? = null
         for (y in 0 until h) {
@@ -43,6 +52,10 @@ class Level(private val rows: List<String>) {
                 val c = if (x < rows[y].length) rows[y][x] else ' '
                 when (c) {
                     '#' -> solid[y][x] = true
+
+                    '^' -> spikes[y][x] = true
+
+                    'o' -> shadows[y][x] = true
 
                     'S' -> {
                         require(s == null) { "un niveau doit contenir exactement un départ (S) : $rows" }
@@ -64,6 +77,13 @@ class Level(private val rows: List<String>) {
      * Vrai si la tuile entière (x, y) est un mur solide.
      * Hors des bornes du niveau : faux (vide), donc on peut en tomber.
      */
-    fun isSolid(x: Int, y: Int): Boolean =
-        if (x in 0 until width && y in 0 until height) solid[y][x] else false
+    fun isSolid(x: Int, y: Int): Boolean = inside(x, y) && solid[y][x]
+
+    /** Vrai si la tuile (x, y) porte des pics. */
+    fun isSpike(x: Int, y: Int): Boolean = inside(x, y) && spikes[y][x]
+
+    /** Vrai si la tuile (x, y) est un bloc d'ombre (solide seulement dans [dark]). */
+    fun isShadow(x: Int, y: Int): Boolean = inside(x, y) && shadows[y][x]
+
+    private fun inside(x: Int, y: Int): Boolean = x in 0 until width && y in 0 until height
 }

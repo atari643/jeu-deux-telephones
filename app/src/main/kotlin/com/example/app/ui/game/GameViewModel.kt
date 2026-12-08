@@ -77,6 +77,21 @@ class GameViewModel(
     private val lastEnvInput = MutableStateFlow<NetMessage.EnvInput?>(null)
     private val liveWorldAngle = MutableStateFlow<Double?>(null)
 
+    /** Commandes tactiles de secours (decision 0003 : « repli : boutons tactiles »). */
+    private val touch = MutableStateFlow(TouchControls())
+
+    /** Monde sombre a dessiner : celui que CE telephone connait (lumiere/bouton de A, special de B). */
+    private val darkShown: StateFlow<Boolean> =
+        combine(role, charInput, envInput, touch, lastEnvInput) { currentRole, character, env, controls, lastEnv ->
+            when (currentRole) {
+                Role.CHARACTER -> character.darkWorld || controls.dark || lastEnv?.special == true
+                Role.ENVIRONMENT -> env.special
+                null -> false
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+    private val view = combine(game, liveWorldAngle, darkShown) { currentGame, angle, dark -> Triple(currentGame, angle, dark) }
+
     /** Vrai quand un envoi a echoue : la liaison est morte, meme si son etat ne le dit pas encore. */
     private val linkBroken = MutableStateFlow(false)
     private val stepNanos: Long = (GameConfig.STEP_SECONDS * 1_000_000_000L).toLong()
@@ -91,7 +106,7 @@ class GameViewModel(
     private var envSeq = 0L
 
     val uiState: StateFlow<GameUiState> =
-        combine(role, linkState, game, liveWorldAngle, linkBroken) { currentRole, currentLinkState, currentGame, currentAngle, broken ->
+        combine(role, linkState, view, linkBroken) { currentRole, currentLinkState, (currentGame, currentAngle, dark), broken ->
             GameUiState(
                 role = currentRole,
                 linkState = if (broken) LinkState.DISCONNECTED else currentLinkState,
@@ -100,6 +115,9 @@ class GameViewModel(
                 hasNextLevel = currentGame?.let { levels.nextId(it.levelId) != null } ?: false,
                 canReplayWonLevel = currentRole != Role.ENVIRONMENT,
                 liveWorldAngleDeg = if (currentRole == Role.ENVIRONMENT) currentAngle else null,
+                levelNumber = currentGame?.let { levels.ids.indexOf(it.levelId) + 1 } ?: 0,
+                levelCount = levels.ids.size,
+                darkWorld = dark,
                 error = if (currentRole == null) GameError.NoSession else null
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), GameUiState(error = GameError.NoSession))
@@ -134,6 +152,17 @@ class GameViewModel(
 
             // 05-niveaux CA4 : bouton « Niveau suivant » / « Recommencer » apres une victoire.
             GameEvent.Next -> next()
+
+            is GameEvent.TouchMove -> touch.update { it.copy(moveX = event.direction.coerceIn(-1, 1)) }
+
+            is GameEvent.TouchJump -> touch.update { it.copy(jump = event.pressed) }
+
+            is GameEvent.TouchDark -> touch.update { it.copy(dark = event.pressed) }
+
+            is GameEvent.TouchRotate -> {
+                touch.update { it.copy(angleOffsetDeg = it.angleOffsetDeg + event.direction * GameConfig.TOUCH_ROTATION_STEP_DEG) }
+                if (role.value == Role.ENVIRONMENT) liveWorldAngle.value = envAngle()
+            }
         }
     }
 
@@ -143,6 +172,7 @@ class GameViewModel(
         if (currentRole == Role.CHARACTER) game.value = initialGame()
         liveWorldAngle.value = null
         envInput.value = Inputs()
+        touch.value = TouchControls()
         envStepCount = 0L
         envSeq = 0L
         startSender()
@@ -154,7 +184,7 @@ class GameViewModel(
                     Role.ENVIRONMENT -> {
                         envInput.value = input
                         // CA3 : la propre rotation est exposee a jour, sans attendre le snapshot.
-                        liveWorldAngle.value = input.worldAngleDeg
+                        liveWorldAngle.value = envAngle()
                     }
                 }
             }
@@ -268,12 +298,16 @@ class GameViewModel(
      */
     private fun buildStepInputs(): Inputs {
         val character = charInput.value
+        val controls = touch.value
         val env = lastEnvInput.value
         return Inputs(
-            moveX = character.moveX,
-            jump = character.jump,
+            // Les capteurs priment ; les boutons tactiles servent de repli.
+            moveX = if (character.moveX != 0.0) character.moveX else controls.moveX.toDouble(),
+            jump = character.jump || controls.jump,
             worldAngleDeg = env?.angleDeg ?: 0.0,
-            darkWorld = env?.special ?: false
+            // Monde sombre : lumiere de A (decision 0003), son bouton, ou « special » de B (contrat).
+            darkWorld = character.darkWorld || controls.dark || env?.special == true,
+            special = env?.special ?: false
         )
     }
 
@@ -298,7 +332,7 @@ class GameViewModel(
     private fun sendEnvInput() {
         val input = envInput.value
         envSeq += 1
-        send(NetMessage.EnvInput(seq = envSeq, angleDeg = input.worldAngleDeg, special = input.special))
+        send(NetMessage.EnvInput(seq = envSeq, angleDeg = envAngle(), special = input.special))
     }
 
     /** Met [message] dans la file de l'envoyeur unique (ordre garanti). */
@@ -327,5 +361,11 @@ class GameViewModel(
         outgoing.close()
     }
 
+    /** Rotation envoyee par l'environnement : capteur + boutons ⟲ ⟳. */
+    private fun envAngle(): Double = envInput.value.worldAngleDeg + touch.value.angleOffsetDeg
+
     private fun initialGame(levelId: String = levels.firstId): GameState = GameEngine.startState(levels.level(levelId), levelId)
 }
+
+/** Etat des boutons tactiles de secours : course (-1, 0, 1), saut et ombre tenus, rotation cumulee. */
+private data class TouchControls(val moveX: Int = 0, val jump: Boolean = false, val dark: Boolean = false, val angleOffsetDeg: Double = 0.0)

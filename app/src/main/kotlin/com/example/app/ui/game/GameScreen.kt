@@ -2,24 +2,37 @@ package com.example.app.ui.game
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -44,6 +57,13 @@ object GameTags {
     const val NEXT = "game_next"
     const val DISCONNECTED = "game_disconnected"
     const val EXIT = "game_exit"
+    const val HUD = "game_hud"
+    const val LEFT = "game_left"
+    const val RIGHT = "game_right"
+    const val JUMP = "game_jump"
+    const val DARK = "game_dark"
+    const val ROTATE_LEFT = "game_rotate_left"
+    const val ROTATE_RIGHT = "game_rotate_right"
 }
 
 /**
@@ -93,7 +113,11 @@ fun GameScreen(
                 .semantics { stateDescription = canvasDescription }
         ) {
             if (game == null) return@Canvas
-            drawGame(state.level, game.player, angle)
+            drawGame(state.level, game, angle, state.darkWorld)
+        }
+        if (game != null) Hud(state, game.levelId, Modifier.align(Alignment.TopCenter))
+        if (game?.status == GameStatus.RUNNING && state.linkState != LinkState.DISCONNECTED) {
+            TouchControlsBar(state.role, onEvent, Modifier.align(Alignment.BottomCenter))
         }
         when {
             // CA5 : la decollee prime : message + retour au lobby.
@@ -152,6 +176,95 @@ private fun ResultPanel(resultText: String, onReplay: (() -> Unit)?, next: Pair<
     }
 }
 
+/** Bandeau du haut : numero et nom du niveau, role de ce telephone. */
+@Composable
+private fun Hud(state: GameUiState, levelId: String, modifier: Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth().statusBarsPadding().padding(16.dp).testTag(GameTags.HUD),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.game_hud_level, state.levelNumber, state.levelCount, stringResource(levelNameRes(levelId))),
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White
+        )
+        val hint = when (state.role) {
+            Role.CHARACTER -> stringResource(R.string.game_hint_character)
+            Role.ENVIRONMENT -> stringResource(R.string.game_hint_environment)
+            null -> ""
+        }
+        Text(
+            text = hint,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = HINT_ALPHA),
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/**
+ * Boutons tactiles de secours (decision 0003) : personnage = course, Ombre et Saut tenus ;
+ * environnement = rotation par crans. Ils completent les capteurs, ils ne les remplacent pas.
+ */
+@Composable
+private fun TouchControlsBar(role: Role?, onEvent: (GameEvent) -> Unit, modifier: Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().navigationBarsPadding().padding(24.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        when (role) {
+            Role.CHARACTER -> {
+                HoldButton(stringResource(R.string.game_control_left), GameTags.LEFT) { onEvent(GameEvent.TouchMove(if (it) -1 else 0)) }
+                HoldButton(stringResource(R.string.game_control_right), GameTags.RIGHT) { onEvent(GameEvent.TouchMove(if (it) 1 else 0)) }
+                Spacer(Modifier.weight(1f))
+                HoldButton(stringResource(R.string.game_control_dark), GameTags.DARK) { onEvent(GameEvent.TouchDark(it)) }
+                HoldButton(stringResource(R.string.game_control_jump), GameTags.JUMP) { onEvent(GameEvent.TouchJump(it)) }
+            }
+
+            Role.ENVIRONMENT -> {
+                Spacer(Modifier.weight(1f))
+                HoldButton(stringResource(R.string.game_control_rotate_left), GameTags.ROTATE_LEFT) {
+                    if (it) onEvent(GameEvent.TouchRotate(-1))
+                }
+                HoldButton(stringResource(R.string.game_control_rotate_right), GameTags.ROTATE_RIGHT) {
+                    if (it) onEvent(GameEvent.TouchRotate(1))
+                }
+                Spacer(Modifier.weight(1f))
+            }
+
+            null -> Unit
+        }
+    }
+}
+
+/** Bouton rond qui signale l'appui (true) puis le relachement (false). */
+@Composable
+private fun HoldButton(label: String, tag: String, onHold: (Boolean) -> Unit) {
+    val currentOnHold by rememberUpdatedState(onHold)
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = CONTROL_ALPHA),
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier = Modifier
+            .size(64.dp)
+            .testTag(tag)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    currentOnHold(true)
+                    tryAwaitRelease()
+                    currentOnHold(false)
+                })
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center) { Text(label, style = MaterialTheme.typography.titleSmall) }
+    }
+}
+
+private const val HINT_ALPHA = 0.8f
+private const val CONTROL_ALPHA = 0.85f
+
 /** Fond des panneaux : le texte reste lisible par-dessus les murs du niveau. */
 @Composable
 private fun Modifier.panelBackground(): Modifier =
@@ -186,6 +299,8 @@ object GamePreviewData {
     val default = GameUiState(
         role = Role.CHARACTER,
         linkState = LinkState.CONNECTED,
+        levelNumber = 1,
+        levelCount = 1,
         game = GameState(
             tick = 60L,
             player = PlayerState(x = 4.5, y = 5.0, vx = 0.0, vy = 0.0, onGround = true),
@@ -203,6 +318,8 @@ object GamePreviewData {
     val rotated = GameUiState(
         role = Role.CHARACTER,
         linkState = LinkState.CONNECTED,
+        levelNumber = 1,
+        levelCount = 1,
         game = GameState(
             tick = 60L,
             player = PlayerState(x = 9.0, y = 2.5, vx = 0.0, vy = 0.0, onGround = true),
@@ -217,6 +334,8 @@ object GamePreviewData {
     val won = GameUiState(
         role = Role.CHARACTER,
         linkState = LinkState.CONNECTED,
+        levelNumber = 1,
+        levelCount = 1,
         hasNextLevel = true,
         game = GameState(
             tick = 120L,
@@ -235,6 +354,8 @@ object GamePreviewData {
     val lost = GameUiState(
         role = Role.CHARACTER,
         linkState = LinkState.CONNECTED,
+        levelNumber = 1,
+        levelCount = 1,
         game = GameState(
             tick = 90L,
             player = PlayerState(x = 4.5, y = 4.5, vx = 0.0, vy = 1.0, onGround = false),
@@ -249,6 +370,8 @@ object GamePreviewData {
     val disconnected = GameUiState(
         role = Role.CHARACTER,
         linkState = LinkState.DISCONNECTED,
+        levelNumber = 1,
+        levelCount = 1,
         game = GameState(
             tick = 60L,
             player = PlayerState(x = 4.5, y = 5.0, vx = 0.0, vy = 0.0, onGround = true),

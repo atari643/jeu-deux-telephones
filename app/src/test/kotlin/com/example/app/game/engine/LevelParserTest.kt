@@ -68,4 +68,16 @@ class LevelParserTest {
         assertThrows(LevelFormatException::class.java) { LevelParser.parse("#####\n#S..#\n#####") }
         assertThrows(LevelFormatException::class.java) { LevelParser.parse("#####\n#SSE#\n#####") }
     }
+
+    @Test
+    fun `spikes and shadow blocks are read, and shadow blocks are solid only in the dark world`() {
+        val level = LevelParser.parse(listOf("######", "#S^oE#", "######").joinToString("\n"))
+
+        assertTrue(level.isSpike(2, 1))
+        assertFalse(level.isSolid(2, 1))
+        assertTrue(level.isShadow(3, 1))
+        assertFalse(level.isSolid(3, 1))
+        assertTrue(level.dark.isSolid(3, 1))
+        assertTrue("les pics restent dans le monde sombre", level.dark.isSpike(2, 1))
+    }
 }
