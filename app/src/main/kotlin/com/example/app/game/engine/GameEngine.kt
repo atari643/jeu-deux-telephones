@@ -17,7 +17,13 @@ import kotlin.math.floor
  * suit la droite de l'écran, le saut s'oppose à la gravité, et le joueur est
  * « au sol » contre toute tuile vers laquelle la gravité le pousse.
  */
-class GameEngine(private val level: Level) : Engine {
+class GameEngine(private val levelFor: (String) -> Level) : Engine {
+
+    /** Moteur d'un seul niveau, quel que soit `state.levelId` (tests du moteur). */
+    constructor(level: Level) : this({ level })
+
+    /** Moteur qui lit le niveau de `state.levelId` dans [catalog] (05-niveaux CA4). */
+    constructor(catalog: LevelCatalog) : this(catalog::level)
 
     override fun step(state: GameState, inputs: Inputs): GameState {
         // En WON / LOST, plus rien ne change sauf le tick.
@@ -25,6 +31,7 @@ class GameEngine(private val level: Level) : Engine {
             return state.copy(tick = state.tick + 1)
         }
 
+        val level = levelFor(state.levelId)
         val dt = GameConfig.STEP_SECONDS
         val p = state.player
         val frame = Gravity.frame(inputs.worldAngleDeg)
@@ -49,7 +56,7 @@ class GameEngine(private val level: Level) : Engine {
         val onGround = isPushedAgainstTile(Gravity.vector(inputs.worldAngleDeg), vertical, hitWall, vx)
 
         val lost = Collisions.isOutOfBounds(level, x, vertical.y)
-        val reachedExit = onGround && isOnExit(x, vertical.y, frame)
+        val reachedExit = onGround && isOnExit(level, x, vertical.y, frame)
 
         return state.copy(
             tick = state.tick + 1,
@@ -87,7 +94,7 @@ class GameEngine(private val level: Level) : Engine {
      * à [GameConfig.BODY_PROBE_TILES] des pieds, à l'opposé de la gravité. Traverser
      * la sortie en l'air ne compte pas (l'appelant exige `onGround`).
      */
-    private fun isOnExit(x: Double, y: Double, frame: GravityFrame): Boolean {
+    private fun isOnExit(level: Level, x: Double, y: Double, frame: GravityFrame): Boolean {
         val bodyX = floor(x - frame.downX * GameConfig.BODY_PROBE_TILES).toInt()
         val bodyY = floor(y - frame.downY * GameConfig.BODY_PROBE_TILES).toInt()
         return bodyX == level.exit.x && bodyY == level.exit.y

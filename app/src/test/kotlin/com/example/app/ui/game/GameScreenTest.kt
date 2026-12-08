@@ -103,4 +103,38 @@ class GameScreenTest {
         rule.onNodeWithTag(GameTags.EXIT).performClick()
         assertTrue(exited)
     }
+
+    @Test
+    fun `GameScreen offers the next level after a win (05 CA4)`() {
+        var event: GameEvent? = null
+        rule.setContent {
+            GameScreen(GamePreviewData.won, onEvent = { event = it })
+        }
+
+        rule.onNodeWithTag(GameTags.NEXT).performClick()
+        assertEquals(GameEvent.Next, event)
+    }
+
+    @Test
+    fun `GameScreen shows the end screen after the last level (05 CA4)`() {
+        var event: GameEvent? = null
+        rule.setContent {
+            GameScreen(GamePreviewData.allLevelsDone, onEvent = { event = it })
+        }
+        rule.onNodeWithTag(GameTags.RESULT)
+            .assertTextEquals(RuntimeEnvironment.getApplication().getString(R.string.game_all_levels_done))
+        rule.onNodeWithTag(GameTags.REPLAY).assertDoesNotExist()
+
+        rule.onNodeWithTag(GameTags.NEXT).performClick()
+        assertEquals(GameEvent.Next, event)
+    }
+
+    @Test
+    fun `GameScreen on the environment phone does not offer to replay a won level`() {
+        rule.setContent {
+            GameScreen(GamePreviewData.won.copy(canReplayWonLevel = false), onEvent = {})
+        }
+        rule.onNodeWithTag(GameTags.NEXT).assertIsDisplayed()
+        rule.onNodeWithTag(GameTags.REPLAY).assertDoesNotExist()
+    }
 }

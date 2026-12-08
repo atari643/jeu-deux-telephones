@@ -62,7 +62,7 @@ class GameViewModelEnvTest {
         engine = CountingEngine()
         session = InMemoryGameSession()
         inputSource = FakeInputSource()
-        viewModel = GameViewModel(engine, session, inputSource, LevelCatalog.start)
+        viewModel = GameViewModel(engine, session, inputSource, LevelCatalog.demo)
     }
 
     /**

@@ -14,6 +14,13 @@ data class GameUiState(
     val game: GameState? = null,
     /** Niveau a dessiner : celui de [GameState.levelId] (le meme que celui du moteur). */
     val level: Level = LevelCatalog.start,
+    /** Vrai s'il reste un niveau apres celui de [game] (05-niveaux CA4) ; faux = dernier niveau. */
+    val hasNextLevel: Boolean = false,
+    /**
+     * Vrai si « Rejouer » est propose apres une victoire. Faux sur le role ENVIRONMENT : son seul
+     * message vers l'hote ([com.example.app.game.contract.NetMessage.Ready]) veut dire « Suivant ».
+     */
+    val canReplayWonLevel: Boolean = true,
     /**
      * Rotation du monde du role ENVIRONMENT, affichee tout de suite sans attendre le
      * Snapshot (decision 0002) ; null pour le role CHARACTER (on dessine alors
@@ -41,6 +48,12 @@ sealed interface GameEvent {
      */
     data object Pause : GameEvent
 
-    /** Bouton « Rejouer » du panneau de fin de partie (WON/LOST). */
+    /** Bouton « Rejouer » du panneau de fin de partie (WON/LOST) : meme niveau. */
     data object Replay : GameEvent
+
+    /**
+     * Bouton « Niveau suivant » apres une victoire (05-niveaux CA4) ; apres le dernier
+     * niveau, « Recommencer » repart du premier.
+     */
+    data object Next : GameEvent
 }

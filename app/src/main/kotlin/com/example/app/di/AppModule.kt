@@ -14,11 +14,11 @@ import com.example.app.game.contract.GameSession
 import com.example.app.game.contract.InputSource
 import com.example.app.game.contract.SensorSource
 import com.example.app.game.engine.GameEngine
-import com.example.app.game.engine.Level
 import com.example.app.game.engine.LevelCatalog
 import com.example.app.game.input.InMemoryInputSource
 import com.example.app.ui.about.AboutViewModel
 import com.example.app.ui.game.GameViewModel
+import com.example.app.ui.game.loadLevelCatalog
 import com.example.app.ui.lobby.LobbyViewModel
 import com.example.app.ui.notes.NotesViewModel
 import org.koin.android.ext.koin.androidContext
@@ -44,8 +44,8 @@ val appModule = module {
     viewModelOf(::AboutViewModel)
 
     // --- A : moteur, ecran de jeu (implementations de depart, CA7) ---
-    single<Level> { LevelCatalog.start }
-    singleOf(::GameEngine) { bind<Engine>() }
+    single { loadLevelCatalog(androidContext().assets) }
+    single<Engine> { GameEngine(get<LevelCatalog>()) }
     viewModelOf(::GameViewModel)
 
     // --- B : capteurs, liaison, entrees, lobby (implementations de depart, CA7) ---

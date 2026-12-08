@@ -37,6 +37,7 @@ object GameTags {
     const val CANVAS = "game_canvas"
     const val RESULT = "game_result"
     const val REPLAY = "game_replay"
+    const val NEXT = "game_next"
     const val DISCONNECTED = "game_disconnected"
     const val EXIT = "game_exit"
 }
@@ -82,12 +83,20 @@ fun GameScreen(
             // CA5 : la decollee prime : message + retour au lobby.
             state.linkState == LinkState.DISCONNECTED -> DisconnectedPanel(onExit)
 
-            // CA5 : panneau de fin de partie avec bouton « Rejouer ».
-            game?.status == GameStatus.WON -> ResultPanel(
+            // 05-niveaux CA4 : victoire -> « Niveau suivant » ; apres le dernier, ecran de fin.
+            game?.status == GameStatus.WON && state.hasNextLevel -> ResultPanel(
                 resultText = stringResource(R.string.game_won),
-                onReplay = { onEvent(GameEvent.Replay) }
+                onReplay = { onEvent(GameEvent.Replay) }.takeIf { state.canReplayWonLevel },
+                next = stringResource(R.string.game_next_level) to { onEvent(GameEvent.Next) }
             )
 
+            game?.status == GameStatus.WON -> ResultPanel(
+                resultText = stringResource(R.string.game_all_levels_done),
+                onReplay = null,
+                next = stringResource(R.string.game_restart_levels) to { onEvent(GameEvent.Next) }
+            )
+
+            // CA5 : panneau de fin de partie avec bouton « Rejouer ».
             game?.status == GameStatus.LOST -> ResultPanel(
                 resultText = stringResource(R.string.game_lost),
                 onReplay = { onEvent(GameEvent.Replay) }
@@ -98,9 +107,12 @@ fun GameScreen(
     }
 }
 
-/** Panneau de fin de partie (WON/LOST) : texte du resultat + bouton « Rejouer » (CA5). */
+/**
+ * Panneau de fin de partie (WON/LOST) : texte du resultat, bouton « Rejouer » (CA5) si
+ * [onReplay] n'est pas nul, et bouton [next] (libelle, action) apres une victoire (05 CA4).
+ */
 @Composable
-private fun ResultPanel(resultText: String, onReplay: () -> Unit) {
+private fun ResultPanel(resultText: String, onReplay: (() -> Unit)?, next: Pair<String, () -> Unit>? = null) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -110,8 +122,15 @@ private fun ResultPanel(resultText: String, onReplay: () -> Unit) {
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.testTag(GameTags.RESULT)
         )
-        Button(onClick = onReplay, modifier = Modifier.testTag(GameTags.REPLAY)) {
-            Text(stringResource(R.string.game_replay))
+        if (next != null) {
+            Button(onClick = next.second, modifier = Modifier.testTag(GameTags.NEXT)) {
+                Text(next.first)
+            }
+        }
+        if (onReplay != null) {
+            Button(onClick = onReplay, modifier = Modifier.testTag(GameTags.REPLAY)) {
+                Text(stringResource(R.string.game_replay))
+            }
         }
     }
 }
@@ -169,10 +188,11 @@ object GamePreviewData {
         error = null
     )
 
-    /** Partie gagnee : panneau de fin avec « Rejouer » (CA5). */
+    /** Partie gagnee : panneau de fin avec « Niveau suivant » et « Rejouer » (CA5, 05 CA4). */
     val won = GameUiState(
         role = Role.CHARACTER,
         linkState = LinkState.CONNECTED,
+        hasNextLevel = true,
         game = GameState(
             tick = 120L,
             player = PlayerState(x = 8.5, y = 5.0, vx = 0.0, vy = 0.0, onGround = true),
@@ -182,6 +202,9 @@ object GamePreviewData {
         ),
         error = null
     )
+
+    /** Dernier niveau gagne : ecran de fin avec « Recommencer » (05-niveaux CA4). */
+    val allLevelsDone = won.copy(hasNextLevel = false)
 
     /** Partie perdue : panneau de fin avec « Rejouer » (CA5). */
     val lost = GameUiState(

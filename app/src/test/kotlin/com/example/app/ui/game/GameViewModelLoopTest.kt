@@ -48,7 +48,7 @@ class GameViewModelLoopTest {
     fun setUp() {
         engine = CountingEngine()
         session = InMemoryGameSession()
-        viewModel = GameViewModel(engine, session, FakeInputSource(), LevelCatalog.start)
+        viewModel = GameViewModel(engine, session, FakeInputSource(), LevelCatalog.demo)
     }
 
     private fun startGame() {
