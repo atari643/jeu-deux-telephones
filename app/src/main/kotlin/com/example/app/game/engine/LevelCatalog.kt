@@ -4,7 +4,7 @@ package com.example.app.game.engine
  * Niveaux du jeu, dans l'ordre de la progression, par identifiant (`GameState.levelId`).
  * Source UNIQUE : le moteur, l'écran de jeu et le simulateur PC lisent tous leurs niveaux ici.
  * Dans l'application, le catalogue est lu depuis les fichiers `assets/levels/` ([fromTexts],
- * identifiants [GameConfig.LEVEL_IDS]) ; [demo] sert aux aperçus et aux tests.
+ * identifiants [GameConfig.LEVEL_IDS]) ; [demo] sert aux tests.
  */
 class LevelCatalog private constructor(entries: List<Pair<String, Level>>) {
 
@@ -48,7 +48,7 @@ class LevelCatalog private constructor(entries: List<Pair<String, Level>>) {
         /** Catalogue des niveaux `(identifiant, niveau)`, dans l'ordre de la progression. */
         fun of(entries: List<Pair<String, Level>>): LevelCatalog = LevelCatalog(entries)
 
-        /** Catalogue d'un seul niveau, [start] (aperçus, simulateur PC, tests). */
+        /** Catalogue d'un seul niveau, [start] (tests ; les aperçus et le simulateur PC utilisent [start]). */
         val demo: LevelCatalog = of(listOf(GameConfig.START_LEVEL_ID to start))
 
         /** Catalogue des textes `(identifiant, texte)` lus par [LevelParser], dans l'ordre donné. */

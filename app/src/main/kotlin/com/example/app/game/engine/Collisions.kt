@@ -11,12 +11,6 @@ import kotlin.math.floor
 object Collisions {
 
     /**
-     * Vrai si la position continue (x, y) est dans une tuile solide du niveau.
-     */
-    fun isSolidAt(level: Level, x: Double, y: Double): Boolean =
-        level.isSolid(floor(x).toInt(), floor(y).toInt())
-
-    /**
      * Résout le déplacement horizontal d'un pas (CA1) : si la position cible
      * [xNew] est dans une tuile solide (y constant), le joueur est arrêté contre
      * la face de la tuile. Vers la droite, il s'arrête [GameConfig.WALL_GAP_TILES]

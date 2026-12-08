@@ -15,7 +15,7 @@ object GameConfig {
     const val TICK_RATE: Int = 60
 
     /** Durée d'un pas de simulation en secondes (1/60, jamais le temps réel). */
-    const val STEP_SECONDS: Double = 1.0 / 60.0
+    const val STEP_SECONDS: Double = 1.0 / TICK_RATE
 
     /** Conversion de degrés en radians (rotation du monde, CA4). */
     const val DEG_TO_RAD: Double = PI / 180.0

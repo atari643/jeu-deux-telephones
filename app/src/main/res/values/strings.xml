@@ -20,6 +20,8 @@
     <string name="game_won">Victoire !</string>
     <string name="game_lost">Partie perdue</string>
     <string name="game_replay">Rejouer</string>
+    <string name="game_canvas_waiting">En attente de la partie</string>
+    <string name="game_canvas_state">Niveau %1$s, joueur x=%2$.2f y=%3$.2f, monde %4$.0f°, %5$s</string>
     <string name="game_next_level">Niveau suivant</string>
     <string name="game_all_levels_done">Bravo, tous les niveaux sont terminés !</string>
     <string name="game_restart_levels">Recommencer</string>
