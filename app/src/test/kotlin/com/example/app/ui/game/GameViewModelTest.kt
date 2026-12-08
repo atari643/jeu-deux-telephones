@@ -61,7 +61,7 @@ class GameViewModelTest {
         engine = RecordingEngine()
         session = InMemoryGameSession()
         inputSource = FakeInputSource()
-        viewModel = GameViewModel(engine, session, inputSource, LevelCatalog.start)
+        viewModel = GameViewModel(engine, session, inputSource, LevelCatalog.demo)
     }
 
     @Test
@@ -155,7 +155,7 @@ class GameViewModelTest {
     fun `when game is won then a final snapshot is sent and engine is not stepped anymore`() = runTest {
         val pair = InMemoryLinkPair()
         val terminalEngine = TerminalEngine(GameStatus.WON)
-        viewModel = GameViewModel(terminalEngine, session, inputSource, LevelCatalog.start)
+        viewModel = GameViewModel(terminalEngine, session, inputSource, LevelCatalog.demo)
         keepCollecting(viewModel.uiState)
         val received = mutableListOf<NetMessage>()
         val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -182,7 +182,7 @@ class GameViewModelTest {
     @Test
     fun `when replay pressed after game over then a new game starts and engine steps again`() = runTest {
         val terminalEngine = TerminalEngine(GameStatus.WON)
-        viewModel = GameViewModel(terminalEngine, session, inputSource, LevelCatalog.start)
+        viewModel = GameViewModel(terminalEngine, session, inputSource, LevelCatalog.demo)
         keepCollecting(viewModel.uiState)
         session.start(Role.CHARACTER, InMemoryLinkPair().a)
 
@@ -243,7 +243,7 @@ class GameViewModelTest {
     @Test
     fun `when the environment sends Ready after game over then the host restarts and sends the new state`() = runTest {
         val pair = InMemoryLinkPair()
-        viewModel = GameViewModel(TerminalEngine(GameStatus.WON), session, inputSource, LevelCatalog.start)
+        viewModel = GameViewModel(TerminalEngine(GameStatus.WON), session, inputSource, LevelCatalog.demo)
         keepCollecting(viewModel.uiState)
         val received = mutableListOf<NetMessage>()
         val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -295,7 +295,7 @@ class GameViewModelTest {
     fun `with the real engine the host starts on the S tile and the rotation reaches the drawn state`() = runTest {
         val pair = InMemoryLinkPair()
         val level = LevelCatalog.start
-        viewModel = GameViewModel(GameEngine(level), session, inputSource, level)
+        viewModel = GameViewModel(GameEngine(level), session, inputSource, LevelCatalog.demo)
         keepCollecting(viewModel.uiState)
         session.start(Role.CHARACTER, pair.a)
 

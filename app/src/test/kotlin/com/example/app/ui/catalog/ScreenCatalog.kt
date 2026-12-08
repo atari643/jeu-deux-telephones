@@ -23,5 +23,8 @@ val screenCatalog: Map<String, @Composable () -> Unit> = mapOf(
     "AboutScreen_default" to { AboutScreen(state = AboutPreviewData.default, onBackClick = {}) },
     "LobbyScreen_default" to { LobbyScreen(state = LobbyPreviewData.default, onEvent = {}) },
     "GameScreen_default" to { GameScreen(state = GamePreviewData.default, onEvent = {}) },
-    "GameScreen_rotated" to { GameScreen(state = GamePreviewData.rotated, onEvent = {}) }
+    "GameScreen_rotated" to { GameScreen(state = GamePreviewData.rotated, onEvent = {}) },
+    "GameScreen_won" to { GameScreen(state = GamePreviewData.won, onEvent = {}) },
+    "GameScreen_lost" to { GameScreen(state = GamePreviewData.lost, onEvent = {}) },
+    "GameScreen_allLevelsDone" to { GameScreen(state = GamePreviewData.allLevelsDone, onEvent = {}) }
 )

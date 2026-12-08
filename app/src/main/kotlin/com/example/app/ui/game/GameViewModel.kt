@@ -14,7 +14,6 @@ import com.example.app.game.contract.NetMessage
 import com.example.app.game.contract.Role
 import com.example.app.game.engine.GameConfig
 import com.example.app.game.engine.GameEngine
-import com.example.app.game.engine.Level
 import com.example.app.game.engine.LevelCatalog
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,8 +37,8 @@ private const val STOP_TIMEOUT_MS = 5_000L
  * [Engine] a pas fixe [GameConfig.STEP_SECONDS], un pas par tranche de
  * temps reel accumulee via [GameEvent.Frame].
  *
- * Role CHARACTER (hote, 04-rendu CA2) : seul role qui simule, sur [level]
- * (le meme niveau que le moteur). Les [Inputs] de chaque pas = ceux de
+ * Role CHARACTER (hote, 04-rendu CA2) : seul role qui simule, en commencant par le
+ * premier niveau de [levels] (le moteur lit le meme catalogue). Les [Inputs] de chaque pas = ceux de
  * l'[InputSource] fusionnes avec le dernier [NetMessage.EnvInput] recu ; un
  * [NetMessage.Snapshot] est envoye a l'autre telephone tous les
  * [GameConfig.SNAPSHOT_EVERY_N_STEPS] pas.
@@ -55,8 +54,12 @@ private const val STOP_TIMEOUT_MS = 5_000L
  * relance alors la partie terminee et renvoie un Snapshot.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class GameViewModel(private val engine: Engine, session: GameSession, private val inputSource: InputSource, private val level: Level) :
-    ViewModel() {
+class GameViewModel(
+    private val engine: Engine,
+    session: GameSession,
+    private val inputSource: InputSource,
+    private val levels: LevelCatalog
+) : ViewModel() {
 
     private val role: StateFlow<Role?> =
         session.role.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
@@ -93,7 +96,9 @@ class GameViewModel(private val engine: Engine, session: GameSession, private va
                 role = currentRole,
                 linkState = if (broken) LinkState.DISCONNECTED else currentLinkState,
                 game = currentGame,
-                level = currentGame?.let { LevelCatalog.level(it.levelId) } ?: level,
+                level = levels.level(currentGame?.levelId ?: levels.firstId),
+                hasNextLevel = currentGame?.let { levels.nextId(it.levelId) != null } ?: false,
+                canReplayWonLevel = currentRole != Role.ENVIRONMENT,
                 liveWorldAngleDeg = if (currentRole == Role.ENVIRONMENT) currentAngle else null,
                 error = if (currentRole == null) GameError.NoSession else null
             )
@@ -126,6 +131,9 @@ class GameViewModel(private val engine: Engine, session: GameSession, private va
 
             // CA5 : bouton « Rejouer » du panneau de fin de partie (WON/LOST).
             GameEvent.Replay -> replay()
+
+            // 05-niveaux CA4 : bouton « Niveau suivant » / « Recommencer » apres une victoire.
+            GameEvent.Next -> next()
         }
     }
 
@@ -166,9 +174,16 @@ class GameViewModel(private val engine: Engine, session: GameSession, private va
             is NetMessage.Snapshot ->
                 if (currentRole == Role.ENVIRONMENT) game.value = message.state
 
-            // CA5 : l'environnement a appuye sur « Rejouer » ; l'hote relance une partie terminee.
+            // CA5 / 05 CA4 : l'environnement a appuye sur « Rejouer » ou « Suivant » ; l'hote
+            // passe au niveau suivant apres une victoire, rejoue le meme niveau apres une defaite.
             NetMessage.Ready ->
-                if (currentRole == Role.CHARACTER && game.value?.status != GameStatus.RUNNING) restartHost()
+                if (currentRole == Role.CHARACTER) {
+                    when (game.value?.status) {
+                        GameStatus.WON -> advanceHost()
+                        GameStatus.LOST -> restartHost(currentLevelId())
+                        else -> Unit
+                    }
+                }
 
             // Hello, Ping, Pong : pas encore utilises (feature 07-integration).
             else -> Unit
@@ -176,23 +191,41 @@ class GameViewModel(private val engine: Engine, session: GameSession, private va
     }
 
     /**
-     * CA5 : « Rejouer ». Le role CHARACTER (hote) relance la partie et envoie tout de
+     * CA5 : « Rejouer ». Le role CHARACTER (hote) relance le meme niveau et envoie tout de
      * suite le nouvel etat ; le role ENVIRONMENT demande a l'hote de relancer
      * ([NetMessage.Ready]) et garde l'etat affiche jusqu'au prochain Snapshot.
      */
     private fun replay() {
         when (role.value) {
-            Role.CHARACTER -> restartHost()
+            Role.CHARACTER -> restartHost(currentLevelId())
             Role.ENVIRONMENT -> send(NetMessage.Ready)
             null -> Unit
         }
     }
 
-    private fun restartHost() {
+    /**
+     * 05-niveaux CA4 : « Suivant » apres une victoire. L'hote charge le niveau suivant (apres le
+     * dernier : retour au premier) ; l'environnement le demande a l'hote ([NetMessage.Ready]).
+     */
+    private fun next() {
+        when (role.value) {
+            Role.CHARACTER -> if (game.value?.status == GameStatus.WON) advanceHost()
+            Role.ENVIRONMENT -> send(NetMessage.Ready)
+            null -> Unit
+        }
+    }
+
+    private fun advanceHost() {
+        restartHost(levels.nextId(currentLevelId()) ?: levels.firstId)
+    }
+
+    private fun currentLevelId(): String = game.value?.levelId ?: levels.firstId
+
+    private fun restartHost(levelId: String) {
         lastEnvInput.value = null
         lastFrameNanos = null
         accumulatorNanos = 0L
-        val restarted = initialGame()
+        val restarted = initialGame(levelId)
         game.value = restarted
         send(NetMessage.Snapshot(restarted))
     }
@@ -294,5 +327,5 @@ class GameViewModel(private val engine: Engine, session: GameSession, private va
         outgoing.close()
     }
 
-    private fun initialGame(): GameState = GameEngine.startState(level, GameConfig.START_LEVEL_ID)
+    private fun initialGame(levelId: String = levels.firstId): GameState = GameEngine.startState(levels.level(levelId), levelId)
 }

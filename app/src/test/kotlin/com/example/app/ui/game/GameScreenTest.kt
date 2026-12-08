@@ -1,11 +1,16 @@
 package com.example.app.ui.game
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.example.app.R
+import com.example.app.game.contract.GameStatus
+import com.example.app.game.engine.GameConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -102,5 +107,53 @@ class GameScreenTest {
 
         rule.onNodeWithTag(GameTags.EXIT).performClick()
         assertTrue(exited)
+    }
+
+    @Test
+    fun `GameScreen offers the next level after a win (05 CA4)`() {
+        var event: GameEvent? = null
+        rule.setContent {
+            GameScreen(GamePreviewData.won, onEvent = { event = it })
+        }
+
+        rule.onNodeWithTag(GameTags.NEXT).performClick()
+        assertEquals(GameEvent.Next, event)
+    }
+
+    @Test
+    fun `GameScreen shows the end screen after the last level (05 CA4)`() {
+        var event: GameEvent? = null
+        rule.setContent {
+            GameScreen(GamePreviewData.allLevelsDone, onEvent = { event = it })
+        }
+        rule.onNodeWithTag(GameTags.RESULT)
+            .assertTextEquals(RuntimeEnvironment.getApplication().getString(R.string.game_all_levels_done))
+        rule.onNodeWithTag(GameTags.REPLAY).assertDoesNotExist()
+
+        rule.onNodeWithTag(GameTags.NEXT).performClick()
+        assertEquals(GameEvent.Next, event)
+    }
+
+    @Test
+    fun `GameScreen on the environment phone does not offer to replay a won level`() {
+        rule.setContent {
+            GameScreen(GamePreviewData.won.copy(canReplayWonLevel = false), onEvent = {})
+        }
+        rule.onNodeWithTag(GameTags.NEXT).assertIsDisplayed()
+        rule.onNodeWithTag(GameTags.REPLAY).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the canvas describes the level, the player and the world angle in text`() {
+        rule.setContent {
+            GameScreen(GamePreviewData.rotated, onEvent = {})
+        }
+        rule.onNodeWithTag(GameTags.CANVAS).assert(
+            SemanticsMatcher("decrit le niveau et l'angle") { node ->
+                val key = SemanticsProperties.StateDescription
+                val text = if (key in node.config) node.config[key] else ""
+                text.contains(GameConfig.START_LEVEL_ID) && text.contains("90") && text.contains(GameStatus.RUNNING.name)
+            }
+        )
     }
 }

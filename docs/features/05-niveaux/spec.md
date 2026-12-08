@@ -18,3 +18,11 @@ Une ligne = une rangée : `#` mur, `.` vide, `S` départ, `E` sortie. Toutes les
 
 ## Hors périmètre
 Éditeur de niveaux, sauvegarde de progression (Room) : non.
+
+## Décisions de réalisation
+- Le catalogue (`LevelCatalog`) est lu depuis `assets/levels/<id>.txt` pour chaque identifiant de `GameConfig.LEVEL_IDS`
+  (`ui/game/LevelAssets.kt`, seul code qui touche aux assets) ; le moteur lit le niveau de `state.levelId`.
+- Téléphone environnement : « Suivant » envoie `Ready` (le contrat n'a pas d'autre message) ; l'hôte qui reçoit `Ready`
+  passe au niveau suivant après `WON` et rejoue le même niveau après `LOST`. « Rejouer » après une victoire n'est donc
+  proposé que sur le téléphone A.
+- Après le dernier niveau : écran « tous les niveaux sont terminés » avec « Recommencer » (retour au niveau 1).

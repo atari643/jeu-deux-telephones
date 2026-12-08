@@ -26,8 +26,8 @@ class LevelCatalogTest {
 
     @Test
     fun `the start level id gives the start level and an unknown id falls back to it`() {
-        assertSame(level, LevelCatalog.level(GameConfig.START_LEVEL_ID))
-        assertSame(level, LevelCatalog.level("inconnu"))
+        assertSame(level, LevelCatalog.demo.level(GameConfig.START_LEVEL_ID))
+        assertSame(level, LevelCatalog.demo.level("inconnu"))
     }
 
     @Test

@@ -15,7 +15,7 @@ object GameConfig {
     const val TICK_RATE: Int = 60
 
     /** Durée d'un pas de simulation en secondes (1/60, jamais le temps réel). */
-    const val STEP_SECONDS: Double = 1.0 / 60.0
+    const val STEP_SECONDS: Double = 1.0 / TICK_RATE
 
     /** Conversion de degrés en radians (rotation du monde, CA4). */
     const val DEG_TO_RAD: Double = PI / 180.0
@@ -56,8 +56,14 @@ object GameConfig {
     /** Départ : les pieds sont sur la face haute de la tuile sous `S` (décalage vertical, en tuiles). */
     const val START_FOOT_OFFSET_TILES: Double = 1.0
 
-    /** Identifiant du niveau de départ. */
+    /** Identifiant du niveau de démonstration (aperçus, simulateur PC, tests). */
     const val START_LEVEL_ID: String = "01-flat"
+
+    /** Dossier des niveaux texte dans `assets/` (05-niveaux). */
+    const val LEVELS_ASSET_DIR: String = "levels"
+
+    /** Niveaux du jeu, dans l'ordre : fichiers `assets/levels/<id>.txt` (05-niveaux CA2, CA4). */
+    val LEVEL_IDS: List<String> = listOf("level1", "level2", "level3")
 
     /**
      * Frequence a laquelle l'hote (role CHARACTER) envoie un [NetMessage.Snapshot]

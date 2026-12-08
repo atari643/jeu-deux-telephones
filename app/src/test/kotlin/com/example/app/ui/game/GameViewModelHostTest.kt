@@ -58,7 +58,7 @@ class GameViewModelHostTest {
         engine = RecordingEngine()
         session = InMemoryGameSession()
         inputSource = FakeInputSource()
-        viewModel = GameViewModel(engine, session, inputSource, LevelCatalog.start)
+        viewModel = GameViewModel(engine, session, inputSource, LevelCatalog.demo)
     }
 
     /**
