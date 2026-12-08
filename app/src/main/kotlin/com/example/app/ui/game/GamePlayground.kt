@@ -160,7 +160,7 @@ fun GamePlaygroundPreview() {
         }
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize().testTag(GamePlaygroundTags.CANVAS)) {
-                drawGame(playground.level, drawnState.player, drawnState.worldAngleDeg)
+                drawGame(playground.level, drawnState, drawnState.worldAngleDeg)
             }
             Row(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),

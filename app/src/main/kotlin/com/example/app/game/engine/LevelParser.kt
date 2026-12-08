@@ -2,12 +2,12 @@ package com.example.app.game.engine
 
 /**
  * Lecture d'un niveau texte (05-niveaux CA1), une ligne = une rangée :
- * `#` mur, `.` vide, `S` départ, `E` sortie. Toutes les lignes ont la même longueur.
+ * `#` mur, `.` vide, `S` départ, `E` sortie, `^` pics, `o` bloc d'ombre. Toutes les lignes ont la même longueur.
  * Fins de ligne Windows et lignes vides en fin de texte acceptées.
  */
 object LevelParser {
 
-    private const val ALLOWED = "#.SE"
+    private const val ALLOWED = "#.SE^o"
 
     /** Niveau décrit par [text] ; texte invalide -> [LevelFormatException] (ligne et colonne, à partir de 1). */
     fun parse(text: String): Level {
@@ -19,7 +19,7 @@ object LevelParser {
         rows.forEachIndexed { y, row ->
             if (row.length != width) fail(y + 1, minOf(row.length, width) + 1, "longueur ${row.length} au lieu de $width")
             row.forEachIndexed { x, c ->
-                if (c !in ALLOWED) fail(y + 1, x + 1, "caractère inconnu '$c' (attendu : # . S E)")
+                if (c !in ALLOWED) fail(y + 1, x + 1, "caractère inconnu '$c' (attendu : # . S E ^ o)")
                 if (c == 'S') start = unique(start, Tile(x, y), "départ (S)")
                 if (c == 'E') exit = unique(exit, Tile(x, y), "sortie (E)")
             }

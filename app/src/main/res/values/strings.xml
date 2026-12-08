@@ -20,6 +20,21 @@
     <string name="game_won">Victoire !</string>
     <string name="game_lost">Partie perdue</string>
     <string name="game_replay">Rejouer</string>
+    <string name="game_hud_level">Niveau %1$d / %2$d · %3$s</string>
+    <string name="game_hint_character">Vous êtes le héros : courez, sautez, cachez la lumière pour faire apparaître l\'ombre</string>
+    <string name="game_hint_environment">Vous êtes le monde : inclinez le téléphone pour faire tourner le niveau</string>
+    <string name="game_control_left">◀</string>
+    <string name="game_control_right">▶</string>
+    <string name="game_control_jump">Saut</string>
+    <string name="game_control_dark">Ombre</string>
+    <string name="game_control_rotate_left">⟲</string>
+    <string name="game_control_rotate_right">⟳</string>
+    <string name="level_name_demo">Démonstration</string>
+    <string name="level_name_1">Premier virage</string>
+    <string name="level_name_2">Le grand ravin</string>
+    <string name="level_name_3">La tête en bas</string>
+    <string name="level_name_4">Le pont d\'ombre</string>
+    <string name="level_name_5">Le grand final</string>
     <string name="game_canvas_waiting">En attente de la partie</string>
     <string name="game_canvas_state">Niveau %1$s, joueur x=%2$.2f y=%3$.2f, monde %4$.0f°, %5$s</string>
     <string name="game_next_level">Niveau suivant</string>

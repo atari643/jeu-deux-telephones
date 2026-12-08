@@ -1,5 +1,6 @@
 package com.example.app.game.engine
 
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -18,6 +19,18 @@ object Gravity {
         val frame = frame(angleDeg)
         return GravityVector(x = GameConfig.GRAVITY * frame.downX, y = GameConfig.GRAVITY * frame.downY)
     }
+
+    /**
+     * Angle utilisé par la physique : à moins de [GameConfig.AXIS_SNAP_DEGREES] d'un multiple de 90°,
+     * on prend ce multiple. Le bruit des capteurs (quelques degrés) ne fait donc pas glisser le joueur ;
+     * l'écran, lui, dessine l'angle reçu.
+     */
+    fun physicsAngle(angleDeg: Double): Double {
+        val axis = Math.round(angleDeg / QUARTER_TURN) * QUARTER_TURN
+        return if (abs(angleDeg - axis) <= GameConfig.AXIS_SNAP_DEGREES) axis else angleDeg
+    }
+
+    private const val QUARTER_TURN = 90.0
 
     /**
      * Repère du joueur pour un angle [angleDeg], en coordonnées du niveau : `down` = sens

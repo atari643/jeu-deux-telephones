@@ -8,7 +8,9 @@ Les niveaux sont des fichiers texte faciles à modifier ; 3 niveaux qui OBLIGENT
 infranchissable sans rotation du monde) ; à la victoire on passe au niveau suivant.
 
 ## Format (`app/src/main/assets/levels/level1.txt`)
-Une ligne = une rangée : `#` mur, `.` vide, `S` départ, `E` sortie. Toutes les lignes ont la même longueur.
+Une ligne = une rangée : `#` mur, `.` vide, `S` départ, `E` sortie, `^` pics (les toucher = `LOST`), `o` bloc d'ombre
+(solide seulement quand `Inputs.darkWorld` est vrai). Toutes les lignes ont la même longueur.
+Cinq niveaux : 1 virage, 2 grand ravin, 3 tête en bas, 4 pont d'ombre, 5 grand final (rotation + ombre).
 
 ## Critères d'acceptation
 - CA1 : `LevelParser.parse(texte)` -> `Level` ; caractère inconnu ou lignes de longueurs différentes -> erreur explicite (ligne, colonne).

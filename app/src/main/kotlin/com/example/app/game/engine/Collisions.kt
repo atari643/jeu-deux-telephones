@@ -1,5 +1,6 @@
 package com.example.app.game.engine
 
+import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
@@ -29,7 +30,8 @@ object Collisions {
         bodyAboveFeet: Boolean = true
     ): Pair<Double, Boolean> {
         val target = floor(xNew).toInt()
-        val collided = xNew != xOld && level.isSolid(target, rowAt(y, bodyAboveFeet))
+        // Seulement en ENTRANT dans une nouvelle colonne : rester dans la sienne ne heurte rien.
+        val collided = target != floor(xOld).toInt() && level.isSolid(target, probeRow(level, xOld, y, bodyAboveFeet))
         if (!collided) return xNew to false
         val x = if (xNew > xOld) target - GameConfig.WALL_GAP_TILES else (target + 1).toDouble()
         return x to true
@@ -41,13 +43,27 @@ object Collisions {
      * cale sous sa face basse ([VerticalMove.hitCeiling]).
      */
     fun resolveVertical(level: Level, x: Double, yNew: Double, vy: Double): VerticalMove {
-        val tileY = floor(yNew).toInt()
+        // En montant, la tuile atteinte est celle AU-DESSUS du point : pile sur une face (y entier),
+        // on quitte la tuile du dessous, on n'y entre pas.
+        val tileY = if (vy < 0.0) ceil(yNew).toInt() - 1 else floor(yNew).toInt()
         if (!level.isSolid(floor(x).toInt(), tileY)) return VerticalMove(yNew, hitFloor = false, hitCeiling = false)
         return if (vy >= 0.0) {
             VerticalMove(tileY.toDouble(), hitFloor = true, hitCeiling = false)
         } else {
             VerticalMove((tileY + 1).toDouble(), hitFloor = false, hitCeiling = true)
         }
+    }
+
+    /**
+     * Rangée sondée pour aller de [xOld] vers une autre colonne. Posé sur une face (y entier), la
+     * rangée du corps peut être la tuile même sur laquelle le joueur se tient (la gravité vient de
+     * basculer) : on sonde alors l'autre rangée, sinon le sol serait pris pour un mur.
+     */
+    private fun probeRow(level: Level, xOld: Double, y: Double, bodyAboveFeet: Boolean): Int {
+        val row = rowAt(y, bodyAboveFeet)
+        val onFace = y == floor(y)
+        if (!onFace || !level.isSolid(floor(xOld).toInt(), row)) return row
+        return if (row == floor(y).toInt()) row - 1 else row + 1
     }
 
     /**

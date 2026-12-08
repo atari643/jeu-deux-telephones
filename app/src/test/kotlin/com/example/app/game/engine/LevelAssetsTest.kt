@@ -8,19 +8,20 @@ import org.junit.Test
 class LevelAssetsTest {
 
     @Test
-    fun `the three level files parse without error`() {
-        assertEquals(3, GameConfig.LEVEL_IDS.size)
+    fun `the five level files parse without error`() {
+        assertEquals(5, GameConfig.LEVEL_IDS.size)
         for (id in GameConfig.LEVEL_IDS) LevelFiles.level(id)
     }
 
     @Test
-    fun `every level is closed at the top and on the sides`() {
+    fun `every level is closed at the top and on the sides, by walls or shadow blocks`() {
         for (id in GameConfig.LEVEL_IDS) {
             val level = LevelFiles.level(id)
-            for (x in 0 until level.width) assertTrue("$id : bord haut, colonne $x", level.isSolid(x, 0))
+            fun closed(x: Int, y: Int) = level.isSolid(x, y) || level.isShadow(x, y)
+            for (x in 0 until level.width) assertTrue("$id : bord haut, colonne $x", closed(x, 0))
             for (y in 0 until level.height) {
-                assertTrue("$id : bord gauche, rangée $y", level.isSolid(0, y))
-                assertTrue("$id : bord droit, rangée $y", level.isSolid(level.width - 1, y))
+                assertTrue("$id : bord gauche, rangée $y", closed(0, y))
+                assertTrue("$id : bord droit, rangée $y", closed(level.width - 1, y))
             }
         }
     }
@@ -33,6 +34,7 @@ class LevelAssetsTest {
         assertEquals("level1", catalog.firstId)
         assertEquals("level2", catalog.nextId("level1"))
         assertEquals("level3", catalog.nextId("level2"))
-        assertEquals(null, catalog.nextId("level3"))
+        assertEquals("level5", catalog.nextId("level4"))
+        assertEquals(null, catalog.nextId("level5"))
     }
 }

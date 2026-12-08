@@ -7,8 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * CA3 : chaque niveau est faisable avec une suite d'Inputs écrite ici, et le niveau 2 est perdu
- * sans rotation du monde (le ravin est plus large qu'un saut).
+ * CA3 : chaque niveau est faisable avec sa suite d'Inputs ([LevelScripts]), et chaque mécanique est
+ * obligatoire : rotation (niveaux 2, 3, 5), monde sombre (niveaux 4, 5), saut des pics (niveau 4).
  */
 class LevelSolvableTest {
 
@@ -28,32 +28,11 @@ class LevelSolvableTest {
     }
 
     @Test
-    fun `level 1 is won by tilting the world to the right then back`() {
-        val end = play(
-            "level1",
-            listOf(
-                SETTLE to Inputs(),
-                2 * SECOND to Inputs(worldAngleDeg = 90.0),
-                SECOND to Inputs(worldAngleDeg = 0.0)
-            )
-        )
-
-        assertEquals(GameStatus.WON, end.status)
-    }
-
-    @Test
-    fun `level 2 is won by crossing the ravine sideways then walking back to the exit`() {
-        val end = play(
-            "level2",
-            listOf(
-                SETTLE to Inputs(),
-                2 * SECOND to Inputs(worldAngleDeg = 90.0),
-                SECOND to Inputs(worldAngleDeg = 0.0),
-                SECOND to Inputs(moveX = -1.0)
-            )
-        )
-
-        assertEquals(GameStatus.WON, end.status)
+    fun `every level is won by its script`() {
+        assertEquals(GameConfig.LEVEL_IDS.toSet(), LevelScripts.winning.keys)
+        for ((levelId, script) in LevelScripts.winning) {
+            assertEquals(levelId, GameStatus.WON, play(levelId, script).status)
+        }
     }
 
     @Test
@@ -64,34 +43,34 @@ class LevelSolvableTest {
     }
 
     @Test
-    fun `level 3 is won by walking on the ceiling over the high wall`() {
-        val end = play(
-            "level3",
-            listOf(
-                SETTLE to Inputs(),
-                SECOND to Inputs(worldAngleDeg = 180.0),
-                // Monde retourné : la droite de l'écran est la gauche du niveau.
-                CEILING_WALK to Inputs(moveX = -1.0, worldAngleDeg = 180.0),
-                SECOND to Inputs(worldAngleDeg = 0.0),
-                SECOND to Inputs(moveX = 1.0)
-            )
-        )
-
-        assertEquals(GameStatus.WON, end.status)
-    }
-
-    @Test
     fun `level 3 cannot be won by jumping at the high wall`() {
         val end = play("level3", listOf(3 * SECOND to Inputs(moveX = 1.0, jump = true)))
 
         assertEquals(GameStatus.RUNNING, end.status)
     }
 
+    @Test
+    fun `level 4 is lost without darkening the world, the shadow bridge is not there`() {
+        val end = play("level4", listOf(3 * SECOND to Inputs(moveX = 1.0)))
+
+        assertEquals(GameStatus.LOST, end.status)
+    }
+
+    @Test
+    fun `level 4 is lost by walking into the spikes`() {
+        val end = play("level4", listOf(3 * SECOND to Inputs(moveX = 1.0, darkWorld = true)))
+
+        assertEquals(GameStatus.LOST, end.status)
+    }
+
+    @Test
+    fun `level 5 is lost on the spikes without rotating, and through the ceiling hole without darkness`() {
+        assertEquals(GameStatus.LOST, play("level5", listOf(3 * SECOND to Inputs(moveX = 1.0))).status)
+        val noDark = LevelScripts.winning.getValue("level5").map { (steps, inputs) -> steps to inputs.copy(darkWorld = false) }
+        assertEquals(GameStatus.LOST, play("level5", noDark).status)
+    }
+
     private companion object {
         const val SECOND = 60
-        const val SETTLE = 10
-
-        /** ~1,8 s de marche au plafond : de x = 1,5 à x ≈ 12,5 (au-delà du mur, avant le mur de droite). */
-        const val CEILING_WALK = 110
     }
 }
