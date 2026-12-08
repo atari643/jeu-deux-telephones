@@ -12,8 +12,10 @@ import kotlin.math.floor
  * verticales avec les tuiles, rotation du monde (CA4), victoire et défaite
  * (CA3, CA5).
  *
- * Le niveau ne bouge pas : la gravité est tournée par [Gravity.vector] selon
- * `inputs.worldAngleDeg`.
+ * Le niveau ne bouge pas : la gravité est tournée selon `inputs.worldAngleDeg`
+ * et le moteur calcule dans le repère de l'écran ([Gravity.frame]) : la course
+ * suit la droite de l'écran, le saut s'oppose à la gravité, et le joueur est
+ * « au sol » contre toute tuile vers laquelle la gravité le pousse.
  */
 class GameEngine(private val level: Level) : Engine {
 
@@ -25,66 +27,41 @@ class GameEngine(private val level: Level) : Engine {
 
         val dt = GameConfig.STEP_SECONDS
         val p = state.player
+        val frame = Gravity.frame(inputs.worldAngleDeg)
 
-        // --- Gravité tournée par l'angle du monde (CA4) : le niveau ne bouge pas ---
-        val g = Gravity.vector(inputs.worldAngleDeg)
-
-        // --- Vertical (CA3) : gravité tournée, accumulée, bornée ---
-        val vyAfterGravity =
-            (p.vy + g.y * dt).coerceIn(-GameConfig.MAX_FALL_SPEED, GameConfig.MAX_FALL_SPEED)
-
-        // --- Saut (CA2) : uniquement depuis le sol ; ignoré en l'air ---
-        val newVy = if (inputs.jump && p.onGround) -GameConfig.JUMP_SPEED else vyAfterGravity
-
-        // --- Horizontal (CA1 + CA4) : la course pilote la vitesse ; sans course,
-        //     la composante horizontale de la gravité fait « tomber » sur le côté ---
-        val newVx = when {
-            inputs.moveX != 0.0 -> inputs.moveX * GameConfig.RUN_SPEED
-            g.x == 0.0 -> 0.0
-            else -> (p.vx + g.x * dt).coerceIn(-GameConfig.MAX_FALL_SPEED, GameConfig.MAX_FALL_SPEED)
-        }
-
-        // --- Nouvelle position ---
-        val newY = p.y + newVy * dt
-
-        // --- Résolution de la collision horizontale (CA1) ---
-        val (resolvedX, hitWall) = Collisions.resolveHorizontal(level, p.x, p.x + newVx * dt, p.y)
-
-        // --- Résolution de la collision verticale ---
-        var resolvedY = newY
-        var resolvedVy = newVy
-        var onGround = false
-        val tileX = floor(resolvedX).toInt()
-        val tileY = floor(newY).toInt()
-
-        if (level.isSolid(tileX, tileY)) {
-            if (newVy >= 0.0) {
-                // Chute : on repousse le joueur sur le dessus de la tuile.
-                resolvedY = tileY.toDouble()
-                resolvedVy = 0.0
-                onGround = true
+        // --- Chute le long de la gravité (CA3, CA4), bornée ; saut = impulsion opposée (CA2) ---
+        val fall =
+            if (inputs.jump && p.onGround) {
+                -GameConfig.JUMP_SPEED
             } else {
-                // Montée (saut contre un plafond) : on repousse sous la tuile.
-                resolvedY = (tileY + 1).toDouble()
-                resolvedVy = 0.0
+                (p.vx * frame.downX + p.vy * frame.downY + GameConfig.GRAVITY * dt)
+                    .coerceIn(-GameConfig.MAX_FALL_SPEED, GameConfig.MAX_FALL_SPEED)
             }
-        }
 
-        // --- Défaite : sortie du niveau (CA3) ---
-        val lost = Collisions.isOutOfBounds(level, resolvedX, resolvedY)
+        // --- Course (CA1) : vers la droite de l'écran, la gravité s'y ajoute ---
+        val run = inputs.moveX * GameConfig.RUN_SPEED
+        val vx = run * frame.rightX + fall * frame.downX
+        val vy = run * frame.rightY + fall * frame.downY
 
-        // --- Victoire : se tenir sur la tuile de sortie (CA5) ---
-        val reachedExit = isOnExit(resolvedX, resolvedY)
+        // --- Collisions : d'abord l'horizontale, puis la verticale dans la colonne atteinte ---
+        val (x, hitWall) = Collisions.resolveHorizontal(level, p.x, p.x + vx * dt, p.y, bodyAboveFeet = frame.downY >= 0.0)
+        val vertical = Collisions.resolveVertical(level, x, p.y + vy * dt, vy)
+        val onGround = isPushedAgainstTile(Gravity.vector(inputs.worldAngleDeg), vertical, hitWall, vx)
+
+        val lost = Collisions.isOutOfBounds(level, x, vertical.y)
+        val reachedExit = onGround && isOnExit(x, vertical.y, frame)
 
         return state.copy(
             tick = state.tick + 1,
             player = PlayerState(
-                x = resolvedX,
-                y = resolvedY,
-                vx = if (hitWall) 0.0 else newVx,
-                vy = resolvedVy,
+                x = x,
+                y = vertical.y,
+                vx = if (hitWall) 0.0 else vx,
+                vy = if (vertical.hitFloor || vertical.hitCeiling) 0.0 else vy,
                 onGround = onGround
             ),
+            // L'état recopie l'angle reçu : c'est lui que l'écran dessine (CA4).
+            worldAngleDeg = inputs.worldAngleDeg,
             status = when {
                 reachedExit -> GameStatus.WON
                 lost -> GameStatus.LOST
@@ -94,11 +71,47 @@ class GameEngine(private val level: Level) : Engine {
     }
 
     /**
-     * Victoire (CA5) : le joueur (point situé aux pieds) est posé SUR la tuile
-     * de sortie — x dans la colonne de la tuile et les pieds sur sa face haute
-     * (la ligne juste sous la sortie). Traverser la rangée de la sortie en
-     * l'air (rotation du monde, CA4) ne compte pas.
+     * Au sol = arrêté par une tuile dans le sens où la gravité [g] pousse :
+     * un sol, un plafond (monde retourné) ou un mur (monde tourné de côté).
      */
-    private fun isOnExit(x: Double, y: Double): Boolean =
-        floor(x).toInt() == level.exit.x && floor(y).toInt() == level.exit.y + 1
+    private fun isPushedAgainstTile(g: GravityVector, vertical: VerticalMove, hitWall: Boolean, vx: Double): Boolean {
+        val min = GameConfig.MIN_GRAVITY_PUSH
+        val onFloor = vertical.hitFloor && g.y > min
+        val onCeiling = vertical.hitCeiling && g.y < -min
+        val onWall = hitWall && ((vx > 0.0 && g.x > min) || (vx < 0.0 && g.x < -min))
+        return onFloor || onCeiling || onWall
+    }
+
+    /**
+     * Victoire (CA5) : le joueur, posé, a le corps dans la case de sortie. Le corps est
+     * à [GameConfig.BODY_PROBE_TILES] des pieds, à l'opposé de la gravité. Traverser
+     * la sortie en l'air ne compte pas (l'appelant exige `onGround`).
+     */
+    private fun isOnExit(x: Double, y: Double, frame: GravityFrame): Boolean {
+        val bodyX = floor(x - frame.downX * GameConfig.BODY_PROBE_TILES).toInt()
+        val bodyY = floor(y - frame.downY * GameConfig.BODY_PROBE_TILES).toInt()
+        return bodyX == level.exit.x && bodyY == level.exit.y
+    }
+
+    companion object {
+
+        /**
+         * État de départ sur [level] : pieds sur la tuile sous `S`, au milieu de la tuile,
+         * partie en cours. Partagé par l'écran de jeu et le simulateur PC.
+         */
+        fun startState(level: Level, levelId: String): GameState =
+            GameState(
+                tick = 0L,
+                player = PlayerState(
+                    x = level.start.x + GameConfig.START_X_OFFSET_TILES,
+                    y = level.start.y + GameConfig.START_FOOT_OFFSET_TILES,
+                    vx = 0.0,
+                    vy = 0.0,
+                    onGround = level.isSolid(level.start.x, level.start.y + 1)
+                ),
+                worldAngleDeg = 0.0,
+                levelId = levelId,
+                status = GameStatus.RUNNING
+            )
+    }
 }

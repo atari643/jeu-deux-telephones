@@ -1,5 +1,6 @@
 package com.example.app.game.engine
 
+import com.example.app.game.contract.NetMessage
 import kotlin.math.PI
 
 /**
@@ -31,6 +32,43 @@ object GameConfig {
     /** Vitesse de chute maximale (tuiles/s), pour rester borné et déterministe. */
     const val MAX_FALL_SPEED: Double = 20.0
 
+    /**
+     * Écart (tuiles) laissé entre le joueur et la face gauche d'un mur : le point des
+     * pieds reste hors de la tuile solide, sinon le mur serait pris pour un sol.
+     */
+    const val WALL_GAP_TILES: Double = 1e-6
+
+    /**
+     * Composante de gravité (tuiles/s²) en dessous de laquelle la gravité ne plaque pas
+     * le joueur contre une paroi (absorbe les restes de sin/cos, ex. cos(90°) ≈ 6e-17).
+     */
+    const val MIN_GRAVITY_PUSH: Double = 1e-6
+
+    /**
+     * Distance (tuiles) entre les pieds et le milieu du corps, mesurée à l'opposé de la
+     * gravité : sert à trouver la case où se tient le joueur (victoire sur la sortie).
+     */
+    const val BODY_PROBE_TILES: Double = 0.5
+
+    /** Départ : le joueur est au milieu de la tuile `S` (décalage horizontal, en tuiles). */
+    const val START_X_OFFSET_TILES: Double = 0.5
+
+    /** Départ : les pieds sont sur la face haute de la tuile sous `S` (décalage vertical, en tuiles). */
+    const val START_FOOT_OFFSET_TILES: Double = 1.0
+
     /** Identifiant du niveau de départ. */
     const val START_LEVEL_ID: String = "01-flat"
+
+    /**
+     * Frequence a laquelle l'hote (role CHARACTER) envoie un [NetMessage.Snapshot]
+     * au telephone environnement (04-rendu CA2) : un snapshot tous les N pas.
+     */
+    const val SNAPSHOT_EVERY_N_STEPS: Long = 2L
+
+    /**
+     * Frequence a laquelle l'environnement (role ENVIRONMENT) envoie un
+     * [NetMessage.EnvInput] a l'hote (04-rendu CA3) : un EnvInput tous les N pas,
+     * soit ~30 envois/s a [TICK_RATE] = 60 pas/s.
+     */
+    const val ENV_INPUT_EVERY_N_STEPS: Long = 2L
 }

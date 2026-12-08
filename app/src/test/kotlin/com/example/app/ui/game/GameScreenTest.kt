@@ -1,31 +1,106 @@
 package com.example.app.ui.game
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.app.ui.theme.AppTheme
+import androidx.compose.ui.test.performClick
+import com.example.app.R
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 
-/** Test UI sous Robolectric (JVM, sans emulateur) : on teste l'ecran SANS etat. */
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 class GameScreenTest {
+
     @get:Rule
-    val composeRule = createComposeRule()
+    val rule = createComposeRule()
 
     @Test
-    fun `when game state then canvas is displayed`() {
-        composeRule.setContent { AppTheme { GameScreen(state = GamePreviewData.default) } }
-
-        composeRule.onNodeWithTag(GameTags.CANVAS).assertIsDisplayed()
+    fun `GameScreen displays the game canvas when session connected`() {
+        rule.setContent {
+            GameScreen(GamePreviewData.default, onEvent = {})
+        }
+        rule.onNodeWithTag(GameTags.CANVAS).assertIsDisplayed()
     }
 
     @Test
-    fun `when no session then canvas is displayed without content`() {
-        composeRule.setContent { AppTheme { GameScreen(state = GameUiState()) } }
+    fun `GameScreen displays the game canvas when session not connected`() {
+        rule.setContent {
+            GameScreen(GameUiState(), onEvent = {})
+        }
+        rule.onNodeWithTag(GameTags.CANVAS).assertIsDisplayed()
+    }
 
-        composeRule.onNodeWithTag(GameTags.CANVAS).assertIsDisplayed()
+    @Test
+    fun `GameScreen with rotated state draws the level at 90 degrees`() {
+        val state = GamePreviewData.rotated
+        rule.setContent {
+            GameScreen(state, onEvent = {})
+        }
+        rule.onNodeWithTag(GameTags.CANVAS).assertIsDisplayed()
+        // Le rendu 90 deg est verifie par le snapshot Roborazzi GameScreen_rotated (CA4).
+        assertNull(state.liveWorldAngleDeg)
+        assertEquals(90.0, state.game?.worldAngleDeg ?: -1.0, 0.001)
+    }
+
+    @Test
+    fun `GameScreen shows no panel when game is running and link connected`() {
+        rule.setContent {
+            GameScreen(GamePreviewData.default, onEvent = {})
+        }
+        rule.onNodeWithTag(GameTags.REPLAY).assertDoesNotExist()
+        rule.onNodeWithTag(GameTags.RESULT).assertDoesNotExist()
+        rule.onNodeWithTag(GameTags.DISCONNECTED).assertDoesNotExist()
+        rule.onNodeWithTag(GameTags.EXIT).assertDoesNotExist()
+    }
+
+    @Test
+    fun `GameScreen shows replay panel when game is won`() {
+        var event: GameEvent? = null
+        rule.setContent {
+            GameScreen(GamePreviewData.won, onEvent = { event = it })
+        }
+        rule.onNodeWithTag(GameTags.RESULT)
+            .assertTextEquals(RuntimeEnvironment.getApplication().getString(R.string.game_won))
+        rule.onNodeWithTag(GameTags.REPLAY).assertIsDisplayed()
+        rule.onNodeWithTag(GameTags.DISCONNECTED).assertDoesNotExist()
+
+        rule.onNodeWithTag(GameTags.REPLAY).performClick()
+        assertEquals(GameEvent.Replay, event)
+    }
+
+    @Test
+    fun `GameScreen shows replay panel when game is lost`() {
+        var event: GameEvent? = null
+        rule.setContent {
+            GameScreen(GamePreviewData.lost, onEvent = { event = it })
+        }
+        rule.onNodeWithTag(GameTags.RESULT)
+            .assertTextEquals(RuntimeEnvironment.getApplication().getString(R.string.game_lost))
+        rule.onNodeWithTag(GameTags.REPLAY).assertIsDisplayed()
+
+        rule.onNodeWithTag(GameTags.REPLAY).performClick()
+        assertEquals(GameEvent.Replay, event)
+    }
+
+    @Test
+    fun `GameScreen shows disconnected panel with back button when link disconnected`() {
+        var exited = false
+        rule.setContent {
+            GameScreen(GamePreviewData.disconnected, onEvent = {}, onExit = { exited = true })
+        }
+        rule.onNodeWithTag(GameTags.DISCONNECTED)
+            .assertTextEquals(RuntimeEnvironment.getApplication().getString(R.string.game_disconnected))
+        rule.onNodeWithTag(GameTags.EXIT).assertIsDisplayed()
+        rule.onNodeWithTag(GameTags.REPLAY).assertDoesNotExist()
+
+        rule.onNodeWithTag(GameTags.EXIT).performClick()
+        assertTrue(exited)
     }
 }
